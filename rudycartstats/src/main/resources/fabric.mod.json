@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "rudycartstats",
+  "version": "${version}",
+  "name": "Rudy's Cart Counter",
+  "description": "Lightweight top-right session tracker for carts placed, shots fired, and totems reloaded.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.rudra.rudycartstats.CartStatsClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "rudylib": ">=1.0.0"
+  }
+}
