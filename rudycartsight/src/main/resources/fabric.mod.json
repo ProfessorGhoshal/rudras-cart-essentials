@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "rudycartsight",
+  "version": "${version}",
+  "name": "Rudy's Cart Sight",
+  "description": "Draws subtle live 3D outlines on the predicted rail and fire placement blocks.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.rudra.rudycartsight.CartSightClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "rudylib": ">=1.0.0"
+  }
+}
