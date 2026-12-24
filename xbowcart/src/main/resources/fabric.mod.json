@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "xbowcart",
+  "version": "${version}",
+  "name": "Rudy's X-Bow Cart",
+  "description": "8-way and multi-height X-Bow TNT minecart sequencer with 1-slot auto-reload and blast guard.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.rudra.xbowcart.XbowCartClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "rudylib": ">=1.0.0"
+  }
+}
