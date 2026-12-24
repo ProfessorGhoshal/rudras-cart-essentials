@@ -1,3 +1,4 @@
+
 package com.rudra.rudycarthud;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -26,12 +27,12 @@ public class CartHudClient implements ClientModInitializer {
 
     private static KeyMapping toggleHudKey;
 
-    private static final ItemStack CART_ICON = new ItemStack(Items.TNT_MINECART);
-    private static final ItemStack RAIL_ICON = new ItemStack(Items.RAIL);
-    private static final ItemStack ARROW_ICON = new ItemStack(Items.ARROW);
-    private static final ItemStack TOTEM_ICON = new ItemStack(Items.TOTEM_OF_UNDYING);
-    private static final ItemStack FLINT_ICON = new ItemStack(Items.FLINT_AND_STEEL);
-    private static final ItemStack CROSSBOW_ICON = new ItemStack(Items.CROSSBOW);
+    private static ItemStack cartIcon;
+    private static ItemStack railIcon;
+    private static ItemStack arrowIcon;
+    private static ItemStack totemIcon;
+    private static ItemStack flintIcon;
+    private static ItemStack crossbowIcon;
 
     private record HudEntry(ItemStack icon, String label, int color) {
     }
@@ -59,12 +60,24 @@ public class CartHudClient implements ClientModInitializer {
         );
     }
 
+    private static void ensureIcons() {
+        if (cartIcon != null) return;
+        cartIcon = new ItemStack(Items.TNT_MINECART);
+        railIcon = new ItemStack(Items.RAIL);
+        arrowIcon = new ItemStack(Items.ARROW);
+        totemIcon = new ItemStack(Items.TOTEM_OF_UNDYING);
+        flintIcon = new ItemStack(Items.FLINT_AND_STEEL);
+        crossbowIcon = new ItemStack(Items.CROSSBOW);
+    }
+
     private static void renderHud(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
         if (!RudyConfig.INSTANCE.hudEnabled) return;
 
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null) return;
+
+        ensureIcons();
 
         RudyConfig cfg = RudyConfig.INSTANCE;
         List<HudEntry> entries = new ArrayList<>(6);
@@ -73,13 +86,13 @@ public class CartHudClient implements ClientModInitializer {
         int rails = InventoryUtils.countMatching(player, InventoryUtils::isAnyRail);
         int arrows = InventoryUtils.countMatching(player, InventoryUtils::isAnyArrow);
 
-        entries.add(new HudEntry(CART_ICON, String.valueOf(carts), carts > 0 ? 0xFFFFFFFF : 0xFFFF5555));
-        entries.add(new HudEntry(RAIL_ICON, String.valueOf(rails), rails > 0 ? 0xFFFFFFFF : 0xFFFF5555));
-        entries.add(new HudEntry(ARROW_ICON, String.valueOf(arrows), arrows > 0 ? 0xFFFFFFFF : 0xFFFF5555));
+        entries.add(new HudEntry(cartIcon, String.valueOf(carts), carts > 0 ? 0xFFFFFFFF : 0xFFFF5555));
+        entries.add(new HudEntry(railIcon, String.valueOf(rails), rails > 0 ? 0xFFFFFFFF : 0xFFFF5555));
+        entries.add(new HudEntry(arrowIcon, String.valueOf(arrows), arrows > 0 ? 0xFFFFFFFF : 0xFFFF5555));
 
         if (cfg.hudShowTotems) {
             int totems = InventoryUtils.countItem(player, Items.TOTEM_OF_UNDYING);
-            entries.add(new HudEntry(TOTEM_ICON, String.valueOf(totems), totems > 0 ? 0xFFFFDD55 : 0xFFFF5555));
+            entries.add(new HudEntry(totemIcon, String.valueOf(totems), totems > 0 ? 0xFFFFDD55 : 0xFFFF5555));
         }
 
         if (cfg.hudShowFlintDurability) {
@@ -89,7 +102,7 @@ public class CartHudClient implements ClientModInitializer {
                 int left = Math.max(0, max - bestFlint.getDamageValue());
                 float pct = max > 0 ? (float) left / max : 0.0f;
                 int color = pct > 0.5f ? 0xFF55FF55 : (pct > 0.2f ? 0xFFFFAA00 : 0xFFFF5555);
-                entries.add(new HudEntry(FLINT_ICON, String.valueOf(left), color));
+                entries.add(new HudEntry(flintIcon, String.valueOf(left), color));
             }
         }
 
@@ -97,7 +110,7 @@ public class CartHudClient implements ClientModInitializer {
             ItemStack crossbow = findLoadedOrAnyCrossbow(player);
             if (!crossbow.isEmpty()) {
                 boolean charged = CrossbowItem.isCharged(crossbow);
-                entries.add(new HudEntry(CROSSBOW_ICON, charged ? "RDY" : "---", charged ? 0xFF55FF55 : 0xFFAAAAAA));
+                entries.add(new HudEntry(crossbowIcon, charged ? "RDY" : "---", charged ? 0xFF55FF55 : 0xFFAAAAAA));
             }
         }
 
