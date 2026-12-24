@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "rudyautototem",
+  "version": "${version}",
+  "name": "Rudy's Auto-Totem",
+  "description": "Refills an empty offhand with a Totem of Undying after a configurable tick delay (default: 15 ticks).",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.rudra.rudyautototem.AutoTotemClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "rudylib": ">=1.0.0"
+  }
+}
