@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "rudylib",
+  "version": "${version}",
+  "name": "RudyLib",
+  "description": "Shared core library for Rudra's Cart Essentials.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.rudra.rudylib.RudyLibClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
