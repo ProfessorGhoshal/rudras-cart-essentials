@@ -1,0 +1,215 @@
+package com.rudra.xbowcart;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.rudra.rudylib.InventoryUtils;
+import com.rudra.rudylib.RudyConfig;
+import com.rudra.rudylib.RudyEvents;
+import com.rudra.rudylib.RudyLibClient;
+import com.rudra.rudylib.TargetingUtils;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BaseRailBlock;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+public class XbowCartClient implements ClientModInitializer {
+
+    private static KeyMapping triggerKey;
+    private static KeyMapping toggleReloadKey;
+
+    private enum Step {
+        IDLE,
+        PLACE_RAIL,
+        PLACE_CART,
+        IGNITE_FRONT,
+        FIRE_CROSSBOW,
+        RELOAD_CARTS
+    }
+
+    private Step currentStep = Step.IDLE;
+    private BlockPos firePos;
+    private BlockPos railPos;
+    private Vec3 cartAim;
+    private int railSlot = -1;
+    private int cartSlot = -1;
+    private int flintSlot = -1;
+    private int crossbowSlot = -1;
+
+    @Override
+    public void onInitializeClient() {
+        triggerKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.xbowcart.trigger",
+                InputConstants.Type.KEYBOARD,
+                InputConstants.KEY_LALT,
+                RudyLibClient.ESSENTIALS_CATEGORY
+        ));
+
+        toggleReloadKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.xbowcart.toggle_reload",
+                InputConstants.Type.KEYBOARD,
+                InputConstants.KEY_RALT,
+                RudyLibClient.ESSENTIALS_CATEGORY
+        ));
+
+        ClientTickEvents.END_CLIENT_TICK.register(this::onClientTick);
+    }
+
+    private void onClientTick(Minecraft mc) {
+        LocalPlayer player = mc.player;
+        ClientLevel level = mc.level;
+        MultiPlayerGameMode gameMode = mc.gameMode;
+
+        if (player == null || level == null || gameMode == null) {
+            reset();
+            return;
+        }
+
+        while (toggleReloadKey.consumeClick()) {
+            RudyConfig.INSTANCE.autoReloadEnabled = !RudyConfig.INSTANCE.autoReloadEnabled;
+            RudyConfig.save();
+            player.sendOverlayMessage(Component.literal(
+                    "Auto-Reload TNT Minecarts: " + (RudyConfig.INSTANCE.autoReloadEnabled ? "ON" : "OFF")
+            ));
+        }
+
+        while (triggerKey.consumeClick()) {
+            if (currentStep == Step.IDLE && mc.gui.screen() == null) {
+                startSequence(player, level);
+            }
+        }
+
+        if (currentStep == Step.IDLE) {
+            return;
+        }
+
+        switch (currentStep) {
+            case PLACE_RAIL -> {
+                Vec3 target = Vec3.atBottomCenterOf(railPos);
+                TargetingUtils.lookAt(player, target);
+                player.getInventory().setSelectedSlot(railSlot);
+                gameMode.useItemOn(
+                        player,
+                        InteractionHand.MAIN_HAND,
+                        new BlockHitResult(target, Direction.UP, railPos.below(), false)
+                );
+                currentStep = Step.PLACE_CART;
+            }
+
+            case PLACE_CART -> {
+                if (!(level.getBlockState(railPos).getBlock() instanceof BaseRailBlock)) {
+                    reset();
+                    return;
+                }
+                Vec3 railTarget = Vec3.atBottomCenterOf(railPos).add(0.0, 0.0625, 0.0);
+                TargetingUtils.lookAt(player, railTarget);
+                player.getInventory().setSelectedSlot(cartSlot);
+                gameMode.useItemOn(
+                        player,
+                        InteractionHand.MAIN_HAND,
+                        new BlockHitResult(railTarget, Direction.UP, railPos, false)
+                );
+                RudyEvents.fireCartPlaced();
+                currentStep = Step.IGNITE_FRONT;
+            }
+
+            case IGNITE_FRONT -> {
+                Vec3 fireTarget = Vec3.atBottomCenterOf(firePos);
+                TargetingUtils.lookAt(player, fireTarget);
+                player.getInventory().setSelectedSlot(flintSlot);
+                gameMode.useItemOn(
+                        player,
+                        InteractionHand.MAIN_HAND,
+                        new BlockHitResult(fireTarget, Direction.UP, firePos.below(), false)
+                );
+                currentStep = Step.FIRE_CROSSBOW;
+            }
+
+            case FIRE_CROSSBOW -> {
+                player.getInventory().setSelectedSlot(crossbowSlot);
+                ItemStack held = player.getInventory().getItem(crossbowSlot);
+                TargetingUtils.lookAt(player, cartAim);
+
+                if (held.is(Items.CROSSBOW) && CrossbowItem.isCharged(held)) {
+                    gameMode.useItem(player, InteractionHand.MAIN_HAND);
+                    RudyEvents.fireShotFired();
+                }
+
+                if (RudyConfig.INSTANCE.autoReloadEnabled) {
+                    currentStep = Step.RELOAD_CARTS;
+                } else {
+                    reset();
+                }
+            }
+
+            case RELOAD_CARTS -> {
+                if (mc.gui.screen() != null || player.containerMenu != player.inventoryMenu) {
+                    reset();
+                    return;
+                }
+
+                Inventory inv = player.getInventory();
+                int targetHotbarSlot = (cartSlot >= 0 && cartSlot < 9 && inv.getItem(cartSlot).isEmpty())
+                        ? cartSlot
+                        : InventoryUtils.findEmptyHotbarSlot(inv);
+
+                if (targetHotbarSlot != -1) {
+                    int backpackCartSlot = InventoryUtils.findBackpackSlot(inv, stack -> stack.is(Items.TNT_MINECART));
+                    if (backpackCartSlot != -1) {
+                        InventoryUtils.swapToHotbar(player, gameMode, backpackCartSlot, targetHotbarSlot);
+                    }
+                }
+                reset();
+            }
+
+            case IDLE -> {
+            }
+        }
+    }
+
+    private void startSequence(LocalPlayer player, ClientLevel level) {
+        Inventory inv = player.getInventory();
+        railSlot = InventoryUtils.findHotbarSlot(inv, InventoryUtils::isAnyRail);
+        cartSlot = InventoryUtils.findHotbarSlot(inv, stack -> stack.is(Items.TNT_MINECART));
+        flintSlot = InventoryUtils.findHotbarSlot(inv, stack -> stack.is(Items.FLINT_AND_STEEL));
+        crossbowSlot = InventoryUtils.findHotbarSlot(inv, stack -> stack.is(Items.CROSSBOW));
+
+        if (railSlot == -1 || cartSlot == -1 || flintSlot == -1 || crossbowSlot == -1) {
+            return;
+        }
+
+        TargetingUtils.CartPlan plan = TargetingUtils.findCartPlan(player, level);
+        if (plan == null) {
+            return;
+        }
+
+        if (!TargetingUtils.passesBlastGuard(player, plan.railPos())) {
+            return;
+        }
+
+        this.firePos = plan.firePos();
+        this.railPos = plan.railPos();
+        this.cartAim = plan.cartAim();
+        this.currentStep = Step.PLACE_RAIL;
+    }
+
+    private void reset() {
+        currentStep = Step.IDLE;
+        firePos = null;
+        railPos = null;
+        cartAim = null;
+    }
+}
