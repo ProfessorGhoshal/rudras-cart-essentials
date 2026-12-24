@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "rudyxloader",
+  "version": "${version}",
+  "name": "Rudy's X-Loader",
+  "description": "One-tap crossbow quick-loader with a crisp charge-ready chime.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.rudra.rudyxloader.XLoaderClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "rudylib": ">=1.0.0"
+  }
+}
