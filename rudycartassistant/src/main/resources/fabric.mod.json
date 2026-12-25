@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "rudycartassistant",
+  "version": "1.0.0",
+  "name": "Rudy's Cart Assistant",
+  "description": "Local practice session tracker, summary screen, and future-session improvement tips for Rudra's Cart Essentials.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.rudra.rudycartassistant.CartAssistantClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*",
+    "rudylib": "*"
+  }
+}
