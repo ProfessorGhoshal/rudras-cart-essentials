@@ -10,12 +10,20 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 public class CartSightClient implements ClientModInitializer {
 
@@ -40,7 +48,8 @@ public class CartSightClient implements ClientModInitializer {
             }
 
             LocalPlayer player = mc.player;
-            if (player == null || mc.level == null || !RudyConfig.INSTANCE.cartSightEnabled) {
+            RudyConfig cfg = RudyConfig.INSTANCE;
+            if (player == null || mc.level == null || !cfg.cartSightEnabled) {
                 cachedPlan = null;
                 return;
             }
@@ -52,6 +61,11 @@ public class CartSightClient implements ClientModInitializer {
                 return;
             }
 
+            if (cfg.cartSightHoldOnly && !isHoldingSightItem(player.getMainHandItem())) {
+                cachedPlan = null;
+                return;
+            }
+
             cachedPlan = TargetingUtils.findCartPlan(player, mc.level);
             if (cachedPlan != null) {
                 cachedSafe = TargetingUtils.passesBlastGuard(player, cachedPlan.railPos());
@@ -59,24 +73,134 @@ public class CartSightClient implements ClientModInitializer {
         });
 
         LevelRenderEvents.BEFORE_GIZMOS.register(context -> {
+            RudyConfig cfg = RudyConfig.INSTANCE;
+            if (!cfg.cartSightEnabled) return;
+
+            Minecraft mc = Minecraft.getInstance();
+            LocalPlayer player = mc.player;
+            if (player == null) return;
+
+            float lineW = cfg.cartSightLineWidth;
+            float fillA = cfg.cartSightShowFill ? cfg.cartSightFillOpacity : 0.0f;
+
+            // Safe-zone floor ring at blastGuardMinDistance
+            if (cfg.cartSightShowSafeRing) {
+                drawSafeRing(player, cfg);
+            }
+
+            // Dotted Flame-bow Insta-Cart arc preview
+            if (cfg.cartSightShowArc && hasFlameBow(player.getMainHandItem())) {
+                drawBowArc(player, cfg);
+            }
+
             TargetingUtils.CartPlan plan = cachedPlan;
-            if (!RudyConfig.INSTANCE.cartSightEnabled || plan == null) return;
+            if (plan == null) return;
 
-            BlockPos rail = plan.railPos();
-            int railStroke = cachedSafe ? 0xFF00E5FF : 0xFFFF3333;
-            int railFill = cachedSafe ? 0x2600E5FF : 0x30FF3333;
-            AABB railBox = new AABB(
-                    rail.getX() + 0.02, rail.getY() + 0.01, rail.getZ() + 0.02,
-                    rail.getX() + 0.98, rail.getY() + 0.22, rail.getZ() + 0.98
-            );
-            Gizmos.cuboid(railBox, GizmoStyle.strokeAndFill(railStroke, 2.0f, railFill));
+            if (cfg.cartSightShowRail) {
+                BlockPos rail = plan.railPos();
+                int rgb = cachedSafe ? cfg.getRailRgb() : cfg.getBlockedRgb();
+                GizmoStyle style = GizmoStyle.strokeAndFill(
+                        RudyConfig.argb(rgb, 0.95f),
+                        lineW,
+                        RudyConfig.argb(rgb, fillA)
+                );
+                AABB railBox = new AABB(
+                        rail.getX() + 0.02, rail.getY() + 0.01, rail.getZ() + 0.02,
+                        rail.getX() + 0.98, rail.getY() + 0.22, rail.getZ() + 0.98
+                );
+                if (cfg.cartSightAlwaysOnTop) {
+                    Gizmos.cuboid(railBox, style).setAlwaysOnTop();
+                } else {
+                    Gizmos.cuboid(railBox, style);
+                }
+            }
 
-            BlockPos fire = plan.firePos();
-            AABB fireBox = new AABB(
-                    fire.getX() + 0.12, fire.getY() + 0.01, fire.getZ() + 0.12,
-                    fire.getX() + 0.88, fire.getY() + 0.14, fire.getZ() + 0.88
-            );
-            Gizmos.cuboid(fireBox, GizmoStyle.strokeAndFill(0xFFFFAA00, 1.8f, 0x26FFAA00));
+            if (cfg.cartSightShowFire) {
+                BlockPos fire = plan.firePos();
+                int rgb = cfg.getFireRgb();
+                GizmoStyle style = GizmoStyle.strokeAndFill(
+                        RudyConfig.argb(rgb, 0.95f),
+                        Math.max(1.0f, lineW - 0.2f),
+                        RudyConfig.argb(rgb, fillA)
+                );
+                AABB fireBox = new AABB(
+                        fire.getX() + 0.12, fire.getY() + 0.01, fire.getZ() + 0.12,
+                        fire.getX() + 0.88, fire.getY() + 0.14, fire.getZ() + 0.88
+                );
+                if (cfg.cartSightAlwaysOnTop) {
+                    Gizmos.cuboid(fireBox, style).setAlwaysOnTop();
+                } else {
+                    Gizmos.cuboid(fireBox, style);
+                }
+            }
         });
+    }
+
+    private static void drawSafeRing(LocalPlayer player, RudyConfig cfg) {
+        double r = cfg.blastGuardMinDistance;
+        int rgb = cfg.getBlockedRgb();
+        GizmoStyle style = GizmoStyle.strokeAndFill(
+                RudyConfig.argb(rgb, 0.65f), 1.5f, RudyConfig.argb(rgb, 0.20f));
+        double py = player.getY() + 0.06;
+        int segments = 20;
+        for (int i = 0; i < segments; i++) {
+            double ang = (Math.PI * 2.0 * i) / segments;
+            double dx = player.getX() + Math.cos(ang) * r;
+            double dz = player.getZ() + Math.sin(ang) * r;
+            AABB dash = new AABB(dx - 0.05, py - 0.015, dz - 0.05, dx + 0.05, py + 0.015, dz + 0.05);
+            Gizmos.cuboid(dash, style);
+        }
+    }
+
+    private static void drawBowArc(LocalPlayer player, RudyConfig cfg) {
+        float f = cfg.instaCartPowerTicks / 20.0f;
+        float power = Math.min(1.0f, (f * f + f * 2.0f) / 3.0f);
+        double speed = power * 3.0;
+
+        Vec3 eye = player.getEyePosition();
+        Vec3 dir = player.getLookAngle().normalize();
+        double x = eye.x;
+        double y = eye.y - 0.1;
+        double z = eye.z;
+        double vx = dir.x * speed;
+        double vy = dir.y * speed;
+        double vz = dir.z * speed;
+
+        int rgb = cfg.getFireRgb();
+        GizmoStyle dotStyle = GizmoStyle.strokeAndFill(
+                RudyConfig.argb(rgb, 0.90f), 1.5f, RudyConfig.argb(rgb, 0.35f));
+
+        for (int t = 0; t < 24; t++) {
+            x += vx;
+            y += vy;
+            z += vz;
+            vx *= 0.99;
+            vy = vy * 0.99 - 0.05;
+            vz *= 0.99;
+            if (t >= 2) {
+                AABB dot = new AABB(x - 0.04, y - 0.04, z - 0.04, x + 0.04, y + 0.04, z + 0.04);
+                Gizmos.cuboid(dot, dotStyle);
+            }
+        }
+    }
+
+    private static boolean isHoldingSightItem(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        return stack.getItem() instanceof CrossbowItem
+                || stack.is(Items.TNT_MINECART)
+                || InventoryUtils.isAnyRail(stack)
+                || hasFlameBow(stack);
+    }
+
+    private static boolean hasFlameBow(ItemStack stack) {
+        if (!(stack.getItem() instanceof BowItem)) return false;
+        ItemEnchantments ench = stack.get(DataComponents.ENCHANTMENTS);
+        if (ench == null) return false;
+        for (var holder : ench.keySet()) {
+            if (holder.is(Enchantments.FLAME) && ench.getLevel(holder) > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 }
