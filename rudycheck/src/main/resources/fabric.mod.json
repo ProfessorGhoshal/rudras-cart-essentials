@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudycheck",
+  "version": "1.0.0",
+  "name": "Rudy's Loadout Check",
+  "description": "One-tap pre-duel check showing READY or any missing Cart PvP essentials.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudycheck.LoadoutCheckClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
