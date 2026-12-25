@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudyreticle",
+  "version": "1.0.0",
+  "name": "Rudy's Reticle",
+  "description": "Cart-aware crosshair dots, Flame bow Insta-Cart sweet-spot bar, and mini direction/height tag.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudyreticle.ReticleClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
