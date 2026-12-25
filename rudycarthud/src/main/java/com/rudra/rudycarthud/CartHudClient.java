@@ -1,10 +1,12 @@
-
 package com.rudra.rudycarthud;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.rudra.rudylib.InventoryUtils;
 import com.rudra.rudylib.RudyConfig;
+import com.rudra.rudylib.RudyHudBridge;
 import com.rudra.rudylib.RudyLibClient;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -20,9 +22,6 @@ import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public class CartHudClient implements ClientModInitializer {
 
     private static KeyMapping toggleHudKey;
@@ -34,8 +33,7 @@ public class CartHudClient implements ClientModInitializer {
     private static ItemStack flintIcon;
     private static ItemStack crossbowIcon;
 
-    private record HudEntry(ItemStack icon, String label, int color) {
-    }
+    private record HudEntry(ItemStack icon, String label, int color) {}
 
     @Override
     public void onInitializeClient() {
@@ -70,29 +68,39 @@ public class CartHudClient implements ClientModInitializer {
         crossbowIcon = new ItemStack(Items.CROSSBOW);
     }
 
-    private static void renderHud(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
-        if (!RudyConfig.INSTANCE.hudEnabled) return;
+    private static int stockColor(int count, int lowThreshold, int normalColor) {
+        if (count <= 0) return 0xFFFF5555;
+        if (lowThreshold > 0 && count <= lowThreshold) return 0xFFFFAA00;
+        return normalColor;
+    }
 
+    private static void renderHud(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker) {
+        RudyConfig cfg = RudyConfig.INSTANCE;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || mc.level == null) return;
+
+        if (!cfg.hudEnabled || player == null || mc.level == null
+                || (cfg.hudHideInCreative && player.getAbilities().instabuild)) {
+            RudyHudBridge.setHudBounds(cfg.hudOffsetX, cfg.hudOffsetY, 0, 0, false);
+            return;
+        }
 
         ensureIcons();
 
-        RudyConfig cfg = RudyConfig.INSTANCE;
+        int low = cfg.hudLowStockThreshold;
         List<HudEntry> entries = new ArrayList<>(6);
 
         int carts = InventoryUtils.countItem(player, Items.TNT_MINECART);
         int rails = InventoryUtils.countMatching(player, InventoryUtils::isAnyRail);
         int arrows = InventoryUtils.countMatching(player, InventoryUtils::isAnyArrow);
 
-        entries.add(new HudEntry(cartIcon, String.valueOf(carts), carts > 0 ? 0xFFFFFFFF : 0xFFFF5555));
-        entries.add(new HudEntry(railIcon, String.valueOf(rails), rails > 0 ? 0xFFFFFFFF : 0xFFFF5555));
-        entries.add(new HudEntry(arrowIcon, String.valueOf(arrows), arrows > 0 ? 0xFFFFFFFF : 0xFFFF5555));
+        entries.add(new HudEntry(cartIcon, String.valueOf(carts), stockColor(carts, low, 0xFFFFFFFF)));
+        entries.add(new HudEntry(railIcon, String.valueOf(rails), stockColor(rails, low, 0xFFFFFFFF)));
+        entries.add(new HudEntry(arrowIcon, String.valueOf(arrows), stockColor(arrows, low, 0xFFFFFFFF)));
 
         if (cfg.hudShowTotems) {
             int totems = InventoryUtils.countItem(player, Items.TOTEM_OF_UNDYING);
-            entries.add(new HudEntry(totemIcon, String.valueOf(totems), totems > 0 ? 0xFFFFDD55 : 0xFFFF5555));
+            entries.add(new HudEntry(totemIcon, String.valueOf(totems), stockColor(totems, Math.max(0, low / 2), 0xFFFFDD55)));
         }
 
         if (cfg.hudShowFlintDurability) {
@@ -114,37 +122,64 @@ public class CartHudClient implements ClientModInitializer {
             }
         }
 
-        int rowHeight = 18;
-        int pad = 4;
+        int padX = 4;
+        int padY = 3;
         int iconSize = 16;
-        int maxTextWidth = 0;
-        for (HudEntry entry : entries) {
-            int w = mc.font.width(entry.label());
-            if (w > maxTextWidth) maxTextWidth = w;
+        int gap = 6;
+
+        int boxWidth;
+        int boxHeight;
+        int[] entryWidths = new int[entries.size()];
+
+        if (cfg.hudHorizontal) {
+            boxWidth = padX * 2;
+            for (int i = 0; i < entries.size(); i++) {
+                entryWidths[i] = iconSize + 2 + mc.font.width(entries.get(i).label());
+                boxWidth += entryWidths[i] + (i < entries.size() - 1 ? gap : 0);
+            }
+            boxHeight = iconSize + padY * 2;
+        } else {
+            int maxTextWidth = 0;
+            for (HudEntry entry : entries) {
+                maxTextWidth = Math.max(maxTextWidth, mc.font.width(entry.label()));
+            }
+            boxWidth = padX + iconSize + 4 + maxTextWidth + padX;
+            boxHeight = padY + entries.size() * 18 + padY - 2;
         }
 
-        int boxWidth = pad + iconSize + 4 + maxTextWidth + pad;
-        int boxHeight = pad + entries.size() * rowHeight + pad - 2;
-        int x = graphics.guiWidth() - boxWidth - 4;
-        int y = (graphics.guiHeight() - boxHeight) / 2;
+        boolean isRight = cfg.hudAnchor == 0 || cfg.hudAnchor == 2;
+        boolean isBottom = cfg.hudAnchor == 2 || cfg.hudAnchor == 3;
+        int x = isRight ? (graphics.guiWidth() - boxWidth - cfg.hudOffsetX) : cfg.hudOffsetX;
+        int y = isBottom ? (graphics.guiHeight() - boxHeight - cfg.hudOffsetY) : cfg.hudOffsetY;
 
-        // Compact translucent panel
-        graphics.fill(x, y, x + boxWidth, y + boxHeight, 0x80101010);
-
-        int rowY = y + pad;
-        for (HudEntry entry : entries) {
-            graphics.fakeItem(entry.icon(), x + pad, rowY);
-            int textX = x + pad + iconSize + 4;
-            int textY = rowY + 4;
-            graphics.text(mc.font, entry.label(), textX, textY, entry.color(), true);
-            rowY += rowHeight;
+        if (cfg.hudShowBackground) {
+            graphics.fill(x, y, x + boxWidth, y + boxHeight, 0x80101010);
         }
+
+        if (cfg.hudHorizontal) {
+            int cursorX = x + padX;
+            int textY = y + padY + 4;
+            for (int i = 0; i < entries.size(); i++) {
+                HudEntry entry = entries.get(i);
+                graphics.fakeItem(entry.icon(), cursorX, y + padY);
+                graphics.text(mc.font, entry.label(), cursorX + iconSize + 2, textY, entry.color(), true);
+                cursorX += entryWidths[i] + gap;
+            }
+        } else {
+            int rowY = y + padY;
+            for (HudEntry entry : entries) {
+                graphics.fakeItem(entry.icon(), x + padX, rowY);
+                graphics.text(mc.font, entry.label(), x + padX + iconSize + 4, rowY + 4, entry.color(), true);
+                rowY += 18;
+            }
+        }
+
+        RudyHudBridge.setHudBounds(x, y, boxWidth, boxHeight, true);
     }
 
     private static ItemStack findBestFlint(LocalPlayer player) {
         ItemStack best = ItemStack.EMPTY;
         int bestLeft = -1;
-
         for (int i = 0; i < 36; i++) {
             ItemStack stack = player.getInventory().getItem(i);
             if (stack.is(Items.FLINT_AND_STEEL)) {
