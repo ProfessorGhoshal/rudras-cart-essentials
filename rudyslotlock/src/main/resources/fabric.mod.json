@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudyslotlock",
+  "version": "1.0.0",
+  "name": "Rudy's Slot Lock",
+  "description": "Prevents accidentally pressing Q to drop key Cart PvP gear during matches.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudyslotlock.SlotLockClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
