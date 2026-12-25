@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudyfeel",
+  "version": "1.0.0",
+  "name": "Rudy's Feel & Comfort",
+  "description": "Optional crisp sequence-complete feedback tick/flash and chain-blast damage-tilt dampener.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudyfeel.FeelClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
