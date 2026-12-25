@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudyalerts",
+  "version": "1.0.0",
+  "name": "Rudy's Alerts",
+  "description": "Soft low-stock audio ping when carts, rails, totems, or Flint & Steel run low.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudyalerts.AlertsClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
