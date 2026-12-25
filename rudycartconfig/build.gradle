@@ -1,9 +1,0 @@
-version = '1.0.0'
-
-base {
-    archivesName = 'rudycartconfig'
-}
-
-dependencies {
-    implementation project(':rudylib')
-}
