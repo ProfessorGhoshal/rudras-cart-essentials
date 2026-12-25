@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudyseq",
+  "version": "1.0.0",
+  "name": "Rudy's Combo Strip",
+  "description": "Minimal live combo step indicator for practice and showcase clips.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudyseq.ComboStripClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
