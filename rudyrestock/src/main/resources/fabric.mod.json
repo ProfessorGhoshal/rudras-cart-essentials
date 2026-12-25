@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudyrestock",
+  "version": "1.0.0",
+  "name": "Rudy's Restock",
+  "description": "One-tap keybind to top up low carts, rails, arrows, and Flint & Steel from your backpack.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudyrestock.RestockClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
