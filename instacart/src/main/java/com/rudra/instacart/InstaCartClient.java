@@ -34,7 +34,6 @@ import net.minecraft.world.phys.Vec3;
 
 public class InstaCartClient implements ClientModInitializer {
 
-    // Octant 0..7 mapped from wrapped yaw: S, SW, W, NW, N, NE, E, SE
     private static final int[] OCTANT_DX = {0, -1, -1, -1, 0, 1, 1, 1};
     private static final int[] OCTANT_DZ = {1, 1, 0, -1, -1, -1, 0, 1};
 
@@ -55,6 +54,7 @@ public class InstaCartClient implements ClientModInitializer {
     private Step currentStep = Step.IDLE;
     private ShotPlan activePlan;
     private int ticksDrawn = 0;
+    private int reloadWaitTicks = 0;
     private int bowSlot = -1;
     private int railSlot = -1;
     private int cartSlot = -1;
@@ -83,7 +83,7 @@ public class InstaCartClient implements ClientModInitializer {
         }
 
         while (triggerKey.consumeClick()) {
-            if (currentStep == Step.IDLE && mc.gui.screen() == null) {
+            if (currentStep == Step.IDLE && mc.gui.screen() == null && RudyConfig.INSTANCE.instaCartEnabled) {
                 startSequence(player, level);
             }
         }
@@ -153,9 +153,10 @@ public class InstaCartClient implements ClientModInitializer {
                         InteractionHand.MAIN_HAND,
                         new BlockHitResult(railTarget, Direction.UP, railPos, false)
                 );
-                RudyEvents.fireCartPlaced();
+                RudyEvents.fireCartPlaced("instacart");
 
                 if (RudyConfig.INSTANCE.autoReloadEnabled) {
+                    reloadWaitTicks = Math.max(0, RudyConfig.INSTANCE.autoReloadDelayTicks - 1);
                     currentStep = Step.RELOAD_CARTS;
                 } else {
                     reset(mc);
@@ -165,6 +166,10 @@ public class InstaCartClient implements ClientModInitializer {
             case RELOAD_CARTS -> {
                 if (mc.gui.screen() != null || player.containerMenu != player.inventoryMenu) {
                     reset(mc);
+                    return;
+                }
+                if (reloadWaitTicks > 0) {
+                    reloadWaitTicks--;
                     return;
                 }
 
@@ -209,6 +214,7 @@ public class InstaCartClient implements ClientModInitializer {
         }
 
         if (!TargetingUtils.passesBlastGuard(player, plan.railPos())) {
+            RudyEvents.fireBlastBlocked();
             return;
         }
 
@@ -278,8 +284,8 @@ public class InstaCartClient implements ClientModInitializer {
         double hitMinH = horizTarget - 0.42;
         double hitMaxH = horizTarget + 0.42;
 
-        // Try minimum vanilla draw (3 ticks) first, bumping up only if needed (e.g. +1/+2)
-        for (int drawTicks = 3; drawTicks <= 9; drawTicks++) {
+        int minDrawTicks = Math.max(3, Math.min(9, RudyConfig.INSTANCE.instaCartPowerTicks));
+        for (int drawTicks = minDrawTicks; drawTicks <= 9; drawTicks++) {
             double power = getBowPower(drawTicks);
             if (power < 0.1) continue;
             double speed = power * 3.0;
@@ -314,7 +320,6 @@ public class InstaCartClient implements ClientModInitializer {
                         break;
                     }
 
-                    // Require >= 3 ticks hang time so rail & cart finish placing before arrow lands
                     if (tick >= 3 && h >= hitMinH && h <= hitMaxH && y >= cartMinY && y <= cartMaxY) {
                         if (tick < bestFlight) {
                             bestFlight = tick;
@@ -412,5 +417,6 @@ public class InstaCartClient implements ClientModInitializer {
         currentStep = Step.IDLE;
         activePlan = null;
         ticksDrawn = 0;
+        reloadWaitTicks = 0;
     }
 }
