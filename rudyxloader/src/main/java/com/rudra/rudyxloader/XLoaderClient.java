@@ -88,7 +88,8 @@ public class XLoaderClient implements ClientModInitializer {
 
         if (!autoLoading) return;
 
-        if (mc.gui.screen() != null
+        if (!RudyConfig.INSTANCE.xLoaderEnabled
+                || mc.gui.screen() != null
                 || player.getInventory().getSelectedSlot() != loadingSlot) {
             stopLoading(mc);
             return;
@@ -111,10 +112,11 @@ public class XLoaderClient implements ClientModInitializer {
     }
 
     private static void playReadyChime(Minecraft mc) {
+        RudyConfig cfg = RudyConfig.INSTANCE;
         mc.getSoundManager().play(SimpleSoundInstance.forUI(
                 SoundEvents.EXPERIENCE_ORB_PICKUP,
-                1.35f,
-                0.45f
+                cfg.xLoaderChimePitch,
+                cfg.xLoaderChimeVolume
         ));
     }
 }
