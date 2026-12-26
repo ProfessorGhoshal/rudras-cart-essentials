@@ -4,7 +4,11 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.rudra.rudylib.InventoryUtils;
+import com.rudra.rudylib.RudyConfig;
 import com.rudra.rudylib.RudyLibClient;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -17,27 +21,28 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-
 public class KitSortClient implements ClientModInitializer {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static final Path KIT_PATH = FabricLoader.getInstance()
+    private static final Path LEGACY_KIT_PATH = FabricLoader.getInstance()
             .getConfigDir()
             .resolve("rudykit_layout.json");
+    private static final Path KITS_PATH = FabricLoader.getInstance()
+            .getConfigDir()
+            .resolve("rudykit_layouts.json");
 
     private static KeyMapping saveKitKey;
     private static KeyMapping restoreKitKey;
 
-    private String[] savedHotbar = new String[9];
+    private String[][] savedKits = new String[3][9];
     private boolean restoring = false;
     private int restoreSlot = 0;
+    private int restoreKitIndex = 0;
+    private int missingCount = 0;
 
     @Override
     public void onInitializeClient() {
-        loadKit();
+        loadKits();
 
         saveKitKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.rudykit.save",
@@ -61,18 +66,25 @@ public class KitSortClient implements ClientModInitializer {
         if (player == null || mc.level == null || mc.gameMode == null) {
             restoring = false;
             restoreSlot = 0;
+            missingCount = 0;
             return;
         }
 
+        int activeIdx = Math.max(0, Math.min(2, RudyConfig.INSTANCE.kitActiveSlot - 1));
+
         while (saveKitKey.consumeClick()) {
-            saveCurrentHotbar(player);
-            player.sendOverlayMessage(Component.literal("Hotbar kit saved!"));
+            saveCurrentHotbar(player, activeIdx);
+            if (RudyConfig.INSTANCE.kitNotify) {
+                player.sendOverlayMessage(Component.literal("Hotbar kit " + (activeIdx + 1) + " saved!"));
+            }
         }
 
         while (restoreKitKey.consumeClick()) {
             if (mc.gui.screen() == null && !restoring) {
                 restoring = true;
                 restoreSlot = 0;
+                restoreKitIndex = activeIdx;
+                missingCount = 0;
             }
         }
 
@@ -83,10 +95,11 @@ public class KitSortClient implements ClientModInitializer {
             return;
         }
 
+        String[] targetLayout = savedKits[restoreKitIndex];
         Inventory inv = player.getInventory();
         while (restoreSlot < 9) {
             int slot = restoreSlot++;
-            String wantedId = savedHotbar[slot];
+            String wantedId = targetLayout[slot];
             if (wantedId == null || wantedId.isEmpty()) continue;
 
             ItemStack current = inv.getItem(slot);
@@ -98,38 +111,72 @@ public class KitSortClient implements ClientModInitializer {
             );
             if (backpackSlot != -1) {
                 InventoryUtils.swapToHotbar(player, mc.gameMode, backpackSlot, slot);
-                return; // 1 swap per tick for clean server sync
+                return;
+            } else {
+                missingCount++;
             }
         }
 
+        if (RudyConfig.INSTANCE.kitNotify) {
+            String msg = missingCount > 0
+                    ? "Kit " + (restoreKitIndex + 1) + " ready (" + missingCount + " missing)"
+                    : "Kit " + (restoreKitIndex + 1) + " restored!";
+            player.sendOverlayMessage(Component.literal(msg));
+        }
         restoring = false;
         restoreSlot = 0;
+        missingCount = 0;
     }
 
-    private void saveCurrentHotbar(LocalPlayer player) {
+    private void saveCurrentHotbar(LocalPlayer player, int kitIdx) {
         Inventory inv = player.getInventory();
         String[] layout = new String[9];
         for (int i = 0; i < 9; i++) {
             ItemStack stack = inv.getItem(i);
             layout[i] = stack.isEmpty() ? "" : getItemId(stack);
         }
-        savedHotbar = layout;
+        savedKits[kitIdx] = layout;
+        saveAllKits();
+    }
+
+    private void saveAllKits() {
         try {
-            Files.createDirectories(KIT_PATH.getParent());
-            Files.writeString(KIT_PATH, GSON.toJson(savedHotbar));
+            Files.createDirectories(KITS_PATH.getParent());
+            Files.writeString(KITS_PATH, GSON.toJson(savedKits));
         } catch (IOException ignored) {
         }
     }
 
-    private void loadKit() {
-        if (!Files.exists(KIT_PATH)) return;
-        try {
-            String json = Files.readString(KIT_PATH);
-            String[] loaded = GSON.fromJson(json, String[].class);
-            if (loaded != null && loaded.length == 9) {
-                savedHotbar = loaded;
+    private void loadKits() {
+        for (int i = 0; i < 3; i++) {
+            savedKits[i] = new String[9];
+        }
+
+        if (Files.exists(KITS_PATH)) {
+            try {
+                String[][] loaded = GSON.fromJson(Files.readString(KITS_PATH), String[][].class);
+                if (loaded != null) {
+                    for (int i = 0; i < Math.min(3, loaded.length); i++) {
+                        if (loaded[i] != null && loaded[i].length == 9) {
+                            savedKits[i] = loaded[i];
+                        }
+                    }
+                }
+                return;
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
+        }
+
+        // Auto-migrate legacy single-kit layout into Kit 1
+        if (Files.exists(LEGACY_KIT_PATH)) {
+            try {
+                String[] legacy = GSON.fromJson(Files.readString(LEGACY_KIT_PATH), String[].class);
+                if (legacy != null && legacy.length == 9) {
+                    savedKits[0] = legacy;
+                    saveAllKits();
+                }
+            } catch (Exception ignored) {
+            }
         }
     }
 
