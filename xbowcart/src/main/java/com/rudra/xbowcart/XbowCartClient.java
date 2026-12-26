@@ -48,6 +48,7 @@ public class XbowCartClient implements ClientModInitializer {
     private int cartSlot = -1;
     private int flintSlot = -1;
     private int crossbowSlot = -1;
+    private int reloadWaitTicks = 0;
 
     @Override
     public void onInitializeClient() {
@@ -81,13 +82,15 @@ public class XbowCartClient implements ClientModInitializer {
         while (toggleReloadKey.consumeClick()) {
             RudyConfig.INSTANCE.autoReloadEnabled = !RudyConfig.INSTANCE.autoReloadEnabled;
             RudyConfig.save();
-            player.sendOverlayMessage(Component.literal(
-                    "Auto-Reload TNT Minecarts: " + (RudyConfig.INSTANCE.autoReloadEnabled ? "ON" : "OFF")
-            ));
+            if (RudyConfig.INSTANCE.xbowReloadNotify) {
+                player.sendOverlayMessage(Component.literal(
+                        "Auto-Reload TNT Minecarts: " + (RudyConfig.INSTANCE.autoReloadEnabled ? "ON" : "OFF")
+                ));
+            }
         }
 
         while (triggerKey.consumeClick()) {
-            if (currentStep == Step.IDLE && mc.gui.screen() == null) {
+            if (currentStep == Step.IDLE && mc.gui.screen() == null && RudyConfig.INSTANCE.xbowCartEnabled) {
                 startSequence(player, level);
             }
         }
@@ -122,7 +125,7 @@ public class XbowCartClient implements ClientModInitializer {
                         InteractionHand.MAIN_HAND,
                         new BlockHitResult(railTarget, Direction.UP, railPos, false)
                 );
-                RudyEvents.fireCartPlaced();
+                RudyEvents.fireCartPlaced("xbow");
                 currentStep = Step.IGNITE_FRONT;
             }
 
@@ -149,6 +152,7 @@ public class XbowCartClient implements ClientModInitializer {
                 }
 
                 if (RudyConfig.INSTANCE.autoReloadEnabled) {
+                    reloadWaitTicks = Math.max(0, RudyConfig.INSTANCE.autoReloadDelayTicks - 1);
                     currentStep = Step.RELOAD_CARTS;
                 } else {
                     reset();
@@ -158,6 +162,10 @@ public class XbowCartClient implements ClientModInitializer {
             case RELOAD_CARTS -> {
                 if (mc.gui.screen() != null || player.containerMenu != player.inventoryMenu) {
                     reset();
+                    return;
+                }
+                if (reloadWaitTicks > 0) {
+                    reloadWaitTicks--;
                     return;
                 }
 
@@ -197,6 +205,7 @@ public class XbowCartClient implements ClientModInitializer {
         }
 
         if (!TargetingUtils.passesBlastGuard(player, plan.railPos())) {
+            RudyEvents.fireBlastBlocked();
             return;
         }
 
@@ -211,5 +220,6 @@ public class XbowCartClient implements ClientModInitializer {
         firePos = null;
         railPos = null;
         cartAim = null;
+        reloadWaitTicks = 0;
     }
 }
