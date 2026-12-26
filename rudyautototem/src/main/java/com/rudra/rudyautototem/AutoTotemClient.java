@@ -1,3 +1,4 @@
+
 package com.rudra.rudyautototem;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -43,12 +44,15 @@ public class AutoTotemClient implements ClientModInitializer {
         while (toggleKey.consumeClick()) {
             RudyConfig.INSTANCE.autoTotemEnabled = !RudyConfig.INSTANCE.autoTotemEnabled;
             RudyConfig.save();
-            player.sendOverlayMessage(Component.literal(
-                    "Auto-Totem: " + (RudyConfig.INSTANCE.autoTotemEnabled ? "ON" : "OFF")
-            ));
+            if (RudyConfig.INSTANCE.autoTotemNotify) {
+                player.sendOverlayMessage(Component.literal(
+                        "Auto-Totem: " + (RudyConfig.INSTANCE.autoTotemEnabled ? "ON" : "OFF")
+                ));
+            }
         }
 
-        if (!RudyConfig.INSTANCE.autoTotemEnabled) {
+        RudyConfig cfg = RudyConfig.INSTANCE;
+        if (!cfg.autoTotemEnabled) {
             return;
         }
 
@@ -56,7 +60,12 @@ public class AutoTotemClient implements ClientModInitializer {
             return;
         }
 
-        if (!player.getOffhandItem().isEmpty() || reloadScheduled) {
+        boolean offhandEmpty = player.getOffhandItem().isEmpty();
+        boolean lowHpNeedsTotem = cfg.autoTotemLowHpEnabled
+                && !player.getOffhandItem().is(Items.TOTEM_OF_UNDYING)
+                && player.getHealth() <= cfg.autoTotemLowHpHearts * 2.0f;
+
+        if ((!offhandEmpty && !lowHpNeedsTotem) || reloadScheduled) {
             return;
         }
 
@@ -65,28 +74,34 @@ public class AutoTotemClient implements ClientModInitializer {
         }
 
         reloadScheduled = true;
-        int delay = Math.max(1, RudyConfig.INSTANCE.autoTotemDelayTicks);
+        int delay = Math.max(1, cfg.autoTotemDelayTicks);
 
         TickScheduler.schedule(delay, () -> {
             reloadScheduled = false;
 
-            if (!RudyConfig.INSTANCE.autoTotemEnabled) return;
+            RudyConfig c = RudyConfig.INSTANCE;
+            if (!c.autoTotemEnabled) return;
             LocalPlayer p = mc.player;
             if (p == null || mc.level == null || mc.gameMode == null) return;
             if (mc.gui.screen() != null || p.containerMenu != p.inventoryMenu) return;
-            if (!p.getOffhandItem().isEmpty()) return;
+
+            boolean stillEmpty = p.getOffhandItem().isEmpty();
+            boolean stillLowHp = c.autoTotemLowHpEnabled
+                    && !p.getOffhandItem().is(Items.TOTEM_OF_UNDYING)
+                    && p.getHealth() <= c.autoTotemLowHpHearts * 2.0f;
+            if (!stillEmpty && !stillLowHp) return;
 
             int totemSlot = findTotemSlot(p.getInventory());
             if (totemSlot == -1) return;
 
             if (InventoryUtils.swapToOffhand(p, mc.gameMode, totemSlot)) {
                 RudyEvents.fireTotemReloaded();
+                RudyEvents.fireTotemRefillTime(delay);
             }
         });
     }
 
     private static int findTotemSlot(Inventory inv) {
-        // Prefer backpack (9-35) first so we don't pull from hotbar unless needed
         int backpackSlot = InventoryUtils.findBackpackSlot(inv, stack -> stack.is(Items.TOTEM_OF_UNDYING));
         if (backpackSlot != -1) return backpackSlot;
         return InventoryUtils.findHotbarSlot(inv, stack -> stack.is(Items.TOTEM_OF_UNDYING));
