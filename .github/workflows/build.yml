@@ -1,3 +1,4 @@
+
 name: Build Rudra's Cart Essentials
 
 on:
@@ -27,17 +28,24 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build all mods
-        run: ./gradlew build
+      - name: Build all mods and single bundle JAR
+        run: ./gradlew build bundleJar
 
       - name: Flatten built JARs
         run: |
           mkdir -p dist-jars
           find . -path "*/build/libs/*.jar" ! -name "*-sources.jar" -exec cp {} dist-jars/ \;
           ls -la dist-jars
+          ls -la build/bundle
 
       - name: Upload all JARs
         uses: actions/upload-artifact@v4
         with:
           name: rudras-cart-essentials-jars
           path: dist-jars/*.jar
+
+      - name: Upload single bundle JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: rudras-cart-essentials-bundle
+          path: build/bundle/rudras-cart-essentials-1.0.0.jar
