@@ -1,3 +1,4 @@
+
 package com.rudra.xbowcart;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -106,7 +107,7 @@ public class XbowCartClient implements ClientModInitializer {
 
         switch (currentStep) {
             case PLACE_RAIL -> {
-                Vec3 target = Vec3.atBottomCenterOf(railPos);
+                Vec3 target = GuardBlockUtils.getReachableTopFacePoint(player, railPos);
                 TargetingUtils.lookAt(player, target);
                 player.getInventory().setSelectedSlot(railSlot);
                 gameMode.useItemOn(
@@ -122,7 +123,7 @@ public class XbowCartClient implements ClientModInitializer {
                     reset();
                     return;
                 }
-                Vec3 railTarget = Vec3.atBottomCenterOf(railPos).add(0.0, 0.0625, 0.0);
+                Vec3 railTarget = GuardBlockUtils.getReachableTopFacePoint(player, railPos).add(0.0, 0.0625, 0.0);
                 TargetingUtils.lookAt(player, railTarget);
                 player.getInventory().setSelectedSlot(cartSlot);
                 gameMode.useItemOn(
@@ -135,7 +136,7 @@ public class XbowCartClient implements ClientModInitializer {
             }
 
             case IGNITE_FRONT -> {
-                Vec3 fireTarget = Vec3.atBottomCenterOf(firePos);
+                Vec3 fireTarget = GuardBlockUtils.getReachableTopFacePoint(player, firePos);
                 TargetingUtils.lookAt(player, fireTarget);
                 player.getInventory().setSelectedSlot(flintSlot);
                 gameMode.useItemOn(
@@ -158,7 +159,7 @@ public class XbowCartClient implements ClientModInitializer {
                 }
 
                 if (verifiedTarget != null) {
-                    Vec3 guardTarget = Vec3.atBottomCenterOf(guardPos);
+                    Vec3 guardTarget = GuardBlockUtils.getReachableTopFacePoint(player, guardPos);
                     TargetingUtils.lookAt(player, guardTarget);
                     player.getInventory().setSelectedSlot(guardSlot);
                     gameMode.useItemOn(
@@ -232,39 +233,28 @@ public class XbowCartClient implements ClientModInitializer {
             return;
         }
 
-        TargetingUtils.CartPlan plan = TargetingUtils.findCartPlan(player, level);
-        if (plan == null) {
+        TargetingUtils.CartPlan basePlan = TargetingUtils.findCartPlan(player, level);
+        if (basePlan == null) {
             return;
         }
 
-        if (!TargetingUtils.passesBlastGuard(player, plan.railPos())) {
+        GuardBlockUtils.XbowPlanResult resolved = GuardBlockUtils.resolveXbowPlan(
+                player, level, basePlan, RudyConfig.INSTANCE.guardBlockEnabled);
+        if (resolved == null) {
+            return;
+        }
+
+        if (!TargetingUtils.passesBlastGuard(player, resolved.railPos())) {
             RudyEvents.fireBlastBlocked();
             return;
         }
 
-        this.guardPos = null;
-        this.guardSlot = -1;
-        this.guardShotTarget = null;
-        if (RudyConfig.INSTANCE.guardBlockEnabled) {
-            int candidateSlot = GuardBlockUtils.findGuardBlockSlot(inv);
-            if (candidateSlot != -1) {
-                BlockPos candidatePos = GuardBlockUtils.findXbowGuardBlockPos(
-                        player, level, plan.railPos(), plan.firePos());
-                if (candidatePos != null) {
-                    Vec3 clearTarget = GuardBlockUtils.findClearXbowLookTarget(
-                            player, plan.railPos(), plan.firePos(), candidatePos);
-                    if (clearTarget != null) {
-                        this.guardPos = candidatePos;
-                        this.guardSlot = candidateSlot;
-                        this.guardShotTarget = clearTarget;
-                    }
-                }
-            }
-        }
-
-        this.firePos = plan.firePos();
-        this.railPos = plan.railPos();
-        this.cartAim = plan.cartAim();
+        this.railPos = resolved.railPos();
+        this.firePos = resolved.firePos();
+        this.cartAim = resolved.cartAim();
+        this.guardPos = resolved.guardPos();
+        this.guardShotTarget = resolved.guardShotTarget();
+        this.guardSlot = (this.guardPos != null) ? GuardBlockUtils.findGuardBlockSlot(inv) : -1;
         this.currentStep = Step.PLACE_RAIL;
     }
 
