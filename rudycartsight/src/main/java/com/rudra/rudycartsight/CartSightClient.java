@@ -1,6 +1,7 @@
 package com.rudra.rudycartsight;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.rudra.rudylib.GuardBlockUtils;
 import com.rudra.rudylib.InventoryUtils;
 import com.rudra.rudylib.RudyConfig;
 import com.rudra.rudylib.RudyLibClient;
@@ -30,6 +31,7 @@ public class CartSightClient implements ClientModInitializer {
     private static KeyMapping toggleKey;
 
     private static TargetingUtils.CartPlan cachedPlan = null;
+    private static BlockPos cachedGuardPos = null;
     private static boolean cachedSafe = true;
 
     @Override
@@ -51,6 +53,7 @@ public class CartSightClient implements ClientModInitializer {
             RudyConfig cfg = RudyConfig.INSTANCE;
             if (player == null || mc.level == null || !cfg.cartSightEnabled) {
                 cachedPlan = null;
+                cachedGuardPos = null;
                 return;
             }
 
@@ -58,17 +61,40 @@ public class CartSightClient implements ClientModInitializer {
                     player.getInventory(), stack -> stack.is(Items.TNT_MINECART)) != -1;
             if (!hasCarts) {
                 cachedPlan = null;
+                cachedGuardPos = null;
                 return;
             }
 
             if (cfg.cartSightHoldOnly && !isHoldingSightItem(player.getMainHandItem())) {
                 cachedPlan = null;
+                cachedGuardPos = null;
                 return;
             }
 
             cachedPlan = TargetingUtils.findCartPlan(player, mc.level);
             if (cachedPlan != null) {
                 cachedSafe = TargetingUtils.passesBlastGuard(player, cachedPlan.railPos());
+                if (cfg.guardBlockEnabled && cfg.cartSightShowGuard
+                        && GuardBlockUtils.findGuardBlockSlot(player.getInventory()) != -1) {
+                    if (hasFlameBow(player.getMainHandItem())) {
+                        cachedGuardPos = GuardBlockUtils.findInstaGuardBlockPos(
+                                player, mc.level, cachedPlan.railPos());
+                    } else {
+                        BlockPos candidate = GuardBlockUtils.findXbowGuardBlockPos(
+                                player, mc.level, cachedPlan.railPos(), cachedPlan.firePos());
+                        if (candidate != null
+                                && !GuardBlockUtils.segmentIntersectsBlock(
+                                        player.getEyePosition(), cachedPlan.cartAim(), candidate)) {
+                            cachedGuardPos = candidate;
+                        } else {
+                            cachedGuardPos = null;
+                        }
+                    }
+                } else {
+                    cachedGuardPos = null;
+                }
+            } else {
+                cachedGuardPos = null;
             }
         });
 
@@ -83,12 +109,10 @@ public class CartSightClient implements ClientModInitializer {
             float lineW = cfg.cartSightLineWidth;
             float fillA = cfg.cartSightShowFill ? cfg.cartSightFillOpacity : 0.0f;
 
-            // Safe-zone floor ring at blastGuardMinDistance
             if (cfg.cartSightShowSafeRing) {
                 drawSafeRing(player, cfg);
             }
 
-            // Dotted Flame-bow Insta-Cart arc preview
             if (cfg.cartSightShowArc && hasFlameBow(player.getMainHandItem())) {
                 drawBowArc(player, cfg);
             }
@@ -131,6 +155,25 @@ public class CartSightClient implements ClientModInitializer {
                     Gizmos.cuboid(fireBox, style).setAlwaysOnTop();
                 } else {
                     Gizmos.cuboid(fireBox, style);
+                }
+            }
+
+            BlockPos guard = cachedGuardPos;
+            if (cfg.guardBlockEnabled && cfg.cartSightShowGuard && guard != null) {
+                int guardRgb = 0x33FF66; // Lime shield highlight
+                GizmoStyle style = GizmoStyle.strokeAndFill(
+                        RudyConfig.argb(guardRgb, 0.95f),
+                        lineW,
+                        RudyConfig.argb(guardRgb, Math.max(fillA, 0.18f))
+                );
+                AABB guardBox = new AABB(
+                        guard.getX() + 0.02, guard.getY() + 0.02, guard.getZ() + 0.02,
+                        guard.getX() + 0.98, guard.getY() + 0.98, guard.getZ() + 0.98
+                );
+                if (cfg.cartSightAlwaysOnTop) {
+                    Gizmos.cuboid(guardBox, style).setAlwaysOnTop();
+                } else {
+                    Gizmos.cuboid(guardBox, style);
                 }
             }
         });
