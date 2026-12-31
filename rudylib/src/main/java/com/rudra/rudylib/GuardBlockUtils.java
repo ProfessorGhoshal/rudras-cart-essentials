@@ -18,6 +18,14 @@ import net.minecraft.world.phys.Vec3;
 
 public final class GuardBlockUtils {
 
+    public record XbowPlanResult(
+            BlockPos railPos,
+            BlockPos firePos,
+            Vec3 cartAim,
+            BlockPos guardPos,
+            Vec3 guardShotTarget
+    ) {}
+
     private GuardBlockUtils() {}
 
     public static int findGuardBlockSlot(Inventory inv) {
@@ -46,6 +54,77 @@ public final class GuardBlockUtils {
         }
         return state.isSolidRender()
                 && state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+    }
+
+    /**
+     * Resolves the xbowcart placement plan with flat (dy == 0) Guard Block support
+     * for BOTH cardinal and ordinal (diagonal) directions.
+     *
+     * On flat diagonal shots, tries pushing the plan out one block
+     * (guard = step 1, fire = step 2, rail = step 3) within Survival reach and
+     * with verified crossbow bolt clearance. Falls back silently to basePlan
+     * if Guard Block is off, no block is in the hotbar, step 3 is blocked/out of
+     * reach, or no clear bolt trajectory exists.
+     */
+    public static XbowPlanResult resolveXbowPlan(
+            LocalPlayer player,
+            ClientLevel level,
+            TargetingUtils.CartPlan basePlan,
+            boolean guardEnabled
+    ) {
+        if (player == null || level == null || basePlan == null) {
+            return null;
+        }
+
+        BlockPos railPos = basePlan.railPos();
+        BlockPos firePos = basePlan.firePos();
+        Vec3 cartAim = basePlan.cartAim();
+
+        if (!guardEnabled || findGuardBlockSlot(player.getInventory()) == -1) {
+            return new XbowPlanResult(railPos, firePos, cartAim, null, null);
+        }
+
+        BlockPos base = player.blockPosition();
+        if (railPos.getY() != base.getY() || firePos.getY() != base.getY()) {
+            return new XbowPlanResult(railPos, firePos, cartAim, null, null);
+        }
+
+        int stepX = Integer.signum(firePos.getX() - base.getX());
+        int stepZ = Integer.signum(firePos.getZ() - base.getZ());
+
+        // Flat diagonal (ordinal) shot: try pushing out to step 3 so guard fits at step 1
+        if (stepX != 0 && stepZ != 0) {
+            if (firePos.equals(base.offset(stepX, 0, stepZ))
+                    && railPos.equals(base.offset(stepX * 2, 0, stepZ * 2))) {
+                BlockPos extGuard = base.offset(stepX, 0, stepZ);
+                BlockPos extFire = base.offset(stepX * 2, 0, stepZ * 2);
+                BlockPos extRail = base.offset(stepX * 3, 0, stepZ * 3);
+
+                if (canPlaceAt(player, level, extRail)
+                        && canPlaceAt(player, level, extFire)
+                        && canPlaceGuardBlock(player, level, extGuard)
+                        && !extGuard.equals(extRail)
+                        && !extGuard.equals(extFire)) {
+                    Vec3 clearTarget = findClearXbowLookTarget(player, extRail, extFire, extGuard);
+                    if (clearTarget != null) {
+                        Vec3 extCartAim = Vec3.atBottomCenterOf(extRail).add(0.0, 0.35, 0.0);
+                        return new XbowPlanResult(extRail, extFire, extCartAim, extGuard, clearTarget);
+                    }
+                }
+            }
+            return new XbowPlanResult(railPos, firePos, cartAim, null, null);
+        }
+
+        // Flat cardinal shot: existing step 1 guard logic
+        BlockPos guardPos = findXbowGuardBlockPos(player, level, railPos, firePos);
+        if (guardPos != null) {
+            Vec3 clearTarget = findClearXbowLookTarget(player, railPos, firePos, guardPos);
+            if (clearTarget != null) {
+                return new XbowPlanResult(railPos, firePos, cartAim, guardPos, clearTarget);
+            }
+        }
+
+        return new XbowPlanResult(railPos, firePos, cartAim, null, null);
     }
 
     public static BlockPos findXbowGuardBlockPos(
@@ -89,6 +168,30 @@ public final class GuardBlockUtils {
             return null;
         }
         return canPlaceGuardBlock(player, level, candidate) ? candidate : null;
+    }
+
+    /**
+     * Returns the nearest point on the top face of pos.below() (clamped inward
+     * by 0.1 so clicks always land squarely on the intended block face).
+     * Keeps diagonal step-3 rail placement inside Survival's 4.5-block reach.
+     */
+    public static Vec3 getReachableTopFacePoint(LocalPlayer player, BlockPos pos) {
+        Vec3 eye = player.getEyePosition();
+        double x = Math.max(pos.getX() + 0.1, Math.min(pos.getX() + 0.9, eye.x));
+        double z = Math.max(pos.getZ() + 0.1, Math.min(pos.getZ() + 0.9, eye.z));
+        return new Vec3(x, pos.getY(), z);
+    }
+
+    public static boolean canPlaceAt(LocalPlayer player, ClientLevel level, BlockPos pos) {
+        if (!TargetingUtils.isPlaceable(level, pos)) {
+            return false;
+        }
+        if (level.getBlockState(pos.below()).canBeReplaced()) {
+            return false;
+        }
+        double maxReach = Math.max(1.0, player.blockInteractionRange() - 0.05);
+        Vec3 hitPoint = getReachableTopFacePoint(player, pos);
+        return player.getEyePosition().distanceToSqr(hitPoint) <= maxReach * maxReach;
     }
 
     public static boolean canPlaceGuardBlock(LocalPlayer player, ClientLevel level, BlockPos pos) {
