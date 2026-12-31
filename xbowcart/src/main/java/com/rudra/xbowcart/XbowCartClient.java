@@ -47,6 +47,7 @@ public class XbowCartClient implements ClientModInitializer {
     private BlockPos railPos;
     private BlockPos guardPos;
     private Vec3 cartAim;
+    private Vec3 guardShotTarget;
     private int railSlot = -1;
     private int cartSlot = -1;
     private int flintSlot = -1;
@@ -148,10 +149,15 @@ public class XbowCartClient implements ClientModInitializer {
             }
 
             case PLACE_GUARD_BLOCK -> {
+                // Re-verify bolt clearance from current eye position right before placing
+                Vec3 verifiedTarget = null;
                 if (guardPos != null && guardSlot >= 0 && guardSlot < 9
                         && GuardBlockUtils.isValidGuardBlock(player.getInventory().getItem(guardSlot))
-                        && GuardBlockUtils.canPlaceGuardBlock(player, level, guardPos)
-                        && !GuardBlockUtils.segmentIntersectsBlock(player.getEyePosition(), cartAim, guardPos)) {
+                        && GuardBlockUtils.canPlaceGuardBlock(player, level, guardPos)) {
+                    verifiedTarget = GuardBlockUtils.findClearXbowLookTarget(player, railPos, firePos, guardPos);
+                }
+
+                if (verifiedTarget != null) {
                     Vec3 guardTarget = Vec3.atBottomCenterOf(guardPos);
                     TargetingUtils.lookAt(player, guardTarget);
                     player.getInventory().setSelectedSlot(guardSlot);
@@ -160,6 +166,9 @@ public class XbowCartClient implements ClientModInitializer {
                             InteractionHand.MAIN_HAND,
                             new BlockHitResult(guardTarget, Direction.UP, guardPos.below(), false)
                     );
+                    guardShotTarget = verifiedTarget;
+                } else {
+                    guardShotTarget = null;
                 }
                 currentStep = Step.FIRE_CROSSBOW;
             }
@@ -167,7 +176,8 @@ public class XbowCartClient implements ClientModInitializer {
             case FIRE_CROSSBOW -> {
                 player.getInventory().setSelectedSlot(crossbowSlot);
                 ItemStack held = player.getInventory().getItem(crossbowSlot);
-                TargetingUtils.lookAt(player, cartAim);
+                // Aim using the spawn-corrected clear vector whenever a guard block was placed
+                TargetingUtils.lookAt(player, guardShotTarget != null ? guardShotTarget : cartAim);
 
                 if (held.is(Items.CROSSBOW) && CrossbowItem.isCharged(held)) {
                     gameMode.useItem(player, InteractionHand.MAIN_HAND);
@@ -234,16 +244,20 @@ public class XbowCartClient implements ClientModInitializer {
 
         this.guardPos = null;
         this.guardSlot = -1;
+        this.guardShotTarget = null;
         if (RudyConfig.INSTANCE.guardBlockEnabled) {
             int candidateSlot = GuardBlockUtils.findGuardBlockSlot(inv);
             if (candidateSlot != -1) {
                 BlockPos candidatePos = GuardBlockUtils.findXbowGuardBlockPos(
                         player, level, plan.railPos(), plan.firePos());
-                if (candidatePos != null
-                        && !GuardBlockUtils.segmentIntersectsBlock(
-                                player.getEyePosition(), plan.cartAim(), candidatePos)) {
-                    this.guardPos = candidatePos;
-                    this.guardSlot = candidateSlot;
+                if (candidatePos != null) {
+                    Vec3 clearTarget = GuardBlockUtils.findClearXbowLookTarget(
+                            player, plan.railPos(), plan.firePos(), candidatePos);
+                    if (clearTarget != null) {
+                        this.guardPos = candidatePos;
+                        this.guardSlot = candidateSlot;
+                        this.guardShotTarget = clearTarget;
+                    }
                 }
             }
         }
@@ -260,6 +274,7 @@ public class XbowCartClient implements ClientModInitializer {
         railPos = null;
         guardPos = null;
         cartAim = null;
+        guardShotTarget = null;
         guardSlot = -1;
         reloadWaitTicks = 0;
     }
