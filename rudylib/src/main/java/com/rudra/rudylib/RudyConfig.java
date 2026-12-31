@@ -27,6 +27,7 @@ public class RudyConfig {
     public boolean requireTotemForBlast = false;
     public boolean instaCartEnabled = true;
     public int instaCartPowerTicks = 3;
+    public boolean guardBlockEnabled = true;
 
     // --- Auto-Totem ---
     public boolean autoTotemEnabled = true;
@@ -63,6 +64,7 @@ public class RudyConfig {
     public int cartSightRailColor = 0;    // 0=Cyan, 1=Lime, 2=White, 3=Yellow
     public int cartSightBlockedColor = 0; // 0=Red, 1=Magenta, 2=Orange
     public int cartSightFireColor = 0;    // 0=Orange, 1=Gold, 2=Pink
+    public boolean cartSightShowGuard = true;
 
     // --- X-Loader & Kit (original names preserved!) ---
     public boolean xLoaderEnabled = true;
