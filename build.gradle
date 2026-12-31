@@ -31,3 +31,65 @@ subprojects {
         it.options.release = 25
     }
 }
+
+// === Single bundled Jar-in-Jar release (all 18 mods in one .jar) ===
+def mcVersion = rootProject.minecraft_version.toString()
+def loaderVersion = rootProject.loader_version.toString()
+def bundleJarFiles = subprojects.collect { sub ->
+    sub.tasks.named('jar', org.gradle.api.tasks.bundling.Jar).flatMap { it.archiveFile }
+}
+def bundleMetaDir = layout.buildDirectory.dir('generated/bundleMeta')
+
+def generateBundleModJson = tasks.register('generateBundleModJson') {
+    inputs.files(bundleJarFiles)
+    inputs.property('mcVersion', mcVersion)
+    inputs.property('loaderVersion', loaderVersion)
+    outputs.dir(bundleMetaDir)
+    doLast {
+        def outDir = bundleMetaDir.get().asFile
+        outDir.mkdirs()
+
+        def jarEntries = inputs.files.files
+            .collect { it.name }
+            .sort()
+            .collect { "    { \"file\": \"META-INF/jars/${it}\" }" }
+            .join(",\n")
+
+        def json = """{
+  "schemaVersion": 1,
+  "id": "rudras-cart-essentials",
+  "version": "1.0.0",
+  "name": "Rudra's Cart Essentials",
+  "description": "100% client-side 18-mod Fabric 26.3 TNT minecart PvP utility & QoL suite for private/friendly matches.",
+  "authors": ["Rudra (ProfessorGhoshal)"],
+  "contact": {
+    "sources": "https://github.com/ProfessorGhoshal/rudras-cart-essentials",
+    "issues": "https://github.com/ProfessorGhoshal/rudras-cart-essentials/issues"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "depends": {
+    "fabricloader": ">=${loaderVersion}",
+    "minecraft": "${mcVersion}",
+    "fabric-api": "*"
+  },
+  "jars": [
+${jarEntries}
+  ]
+}
+"""
+        new File(outDir, 'fabric.mod.json').setText(json, 'UTF-8')
+    }
+}
+
+tasks.register('bundleJar', org.gradle.api.tasks.bundling.Jar) {
+    archiveBaseName.set('rudras-cart-essentials')
+    archiveVersion.set('1.0.0')
+    destinationDirectory.set(layout.buildDirectory.dir('bundle'))
+    entryCompression = org.gradle.api.tasks.bundling.ZipEntryCompression.STORED
+
+    from(generateBundleModJson)
+    from(bundleJarFiles) {
+        into 'META-INF/jars'
+    }
+}
