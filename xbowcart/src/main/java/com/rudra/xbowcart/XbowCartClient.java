@@ -1,6 +1,7 @@
 package com.rudra.xbowcart;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.rudra.rudylib.GuardBlockUtils;
 import com.rudra.rudylib.InventoryUtils;
 import com.rudra.rudylib.RudyConfig;
 import com.rudra.rudylib.RudyEvents;
@@ -36,6 +37,7 @@ public class XbowCartClient implements ClientModInitializer {
         PLACE_RAIL,
         PLACE_CART,
         IGNITE_FRONT,
+        PLACE_GUARD_BLOCK,
         FIRE_CROSSBOW,
         RELOAD_CARTS
     }
@@ -43,11 +45,13 @@ public class XbowCartClient implements ClientModInitializer {
     private Step currentStep = Step.IDLE;
     private BlockPos firePos;
     private BlockPos railPos;
+    private BlockPos guardPos;
     private Vec3 cartAim;
     private int railSlot = -1;
     private int cartSlot = -1;
     private int flintSlot = -1;
     private int crossbowSlot = -1;
+    private int guardSlot = -1;
     private int reloadWaitTicks = 0;
 
     @Override
@@ -138,6 +142,25 @@ public class XbowCartClient implements ClientModInitializer {
                         InteractionHand.MAIN_HAND,
                         new BlockHitResult(fireTarget, Direction.UP, firePos.below(), false)
                 );
+                currentStep = (guardPos != null && guardSlot != -1)
+                        ? Step.PLACE_GUARD_BLOCK
+                        : Step.FIRE_CROSSBOW;
+            }
+
+            case PLACE_GUARD_BLOCK -> {
+                if (guardPos != null && guardSlot >= 0 && guardSlot < 9
+                        && GuardBlockUtils.isValidGuardBlock(player.getInventory().getItem(guardSlot))
+                        && GuardBlockUtils.canPlaceGuardBlock(player, level, guardPos)
+                        && !GuardBlockUtils.segmentIntersectsBlock(player.getEyePosition(), cartAim, guardPos)) {
+                    Vec3 guardTarget = Vec3.atBottomCenterOf(guardPos);
+                    TargetingUtils.lookAt(player, guardTarget);
+                    player.getInventory().setSelectedSlot(guardSlot);
+                    gameMode.useItemOn(
+                            player,
+                            InteractionHand.MAIN_HAND,
+                            new BlockHitResult(guardTarget, Direction.UP, guardPos.below(), false)
+                    );
+                }
                 currentStep = Step.FIRE_CROSSBOW;
             }
 
@@ -209,6 +232,22 @@ public class XbowCartClient implements ClientModInitializer {
             return;
         }
 
+        this.guardPos = null;
+        this.guardSlot = -1;
+        if (RudyConfig.INSTANCE.guardBlockEnabled) {
+            int candidateSlot = GuardBlockUtils.findGuardBlockSlot(inv);
+            if (candidateSlot != -1) {
+                BlockPos candidatePos = GuardBlockUtils.findXbowGuardBlockPos(
+                        player, level, plan.railPos(), plan.firePos());
+                if (candidatePos != null
+                        && !GuardBlockUtils.segmentIntersectsBlock(
+                                player.getEyePosition(), plan.cartAim(), candidatePos)) {
+                    this.guardPos = candidatePos;
+                    this.guardSlot = candidateSlot;
+                }
+            }
+        }
+
         this.firePos = plan.firePos();
         this.railPos = plan.railPos();
         this.cartAim = plan.cartAim();
@@ -219,7 +258,9 @@ public class XbowCartClient implements ClientModInitializer {
         currentStep = Step.IDLE;
         firePos = null;
         railPos = null;
+        guardPos = null;
         cartAim = null;
+        guardSlot = -1;
         reloadWaitTicks = 0;
     }
 }
