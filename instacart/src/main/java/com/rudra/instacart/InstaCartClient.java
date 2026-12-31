@@ -1,6 +1,7 @@
 package com.rudra.instacart;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.rudra.rudylib.GuardBlockUtils;
 import com.rudra.rudylib.InventoryUtils;
 import com.rudra.rudylib.RudyConfig;
 import com.rudra.rudylib.RudyEvents;
@@ -41,6 +42,7 @@ public class InstaCartClient implements ClientModInitializer {
 
     private enum Step {
         IDLE,
+        PLACE_GUARD_BLOCK,
         START_DRAW,
         DRAWING,
         PLACE_RAIL,
@@ -48,7 +50,7 @@ public class InstaCartClient implements ClientModInitializer {
         RELOAD_CARTS
     }
 
-    private record ShotPlan(BlockPos railPos, float yaw, float pitch, int drawTicks) {
+    private record ShotPlan(BlockPos railPos, BlockPos guardPos, float yaw, float pitch, int drawTicks) {
     }
 
     private Step currentStep = Step.IDLE;
@@ -58,6 +60,7 @@ public class InstaCartClient implements ClientModInitializer {
     private int bowSlot = -1;
     private int railSlot = -1;
     private int cartSlot = -1;
+    private int guardSlot = -1;
     private boolean holdingUseKey = false;
 
     @Override
@@ -93,6 +96,23 @@ public class InstaCartClient implements ClientModInitializer {
         }
 
         switch (currentStep) {
+            case PLACE_GUARD_BLOCK -> {
+                BlockPos gp = activePlan.guardPos();
+                if (gp != null && guardSlot >= 0 && guardSlot < 9
+                        && GuardBlockUtils.isValidGuardBlock(player.getInventory().getItem(guardSlot))
+                        && GuardBlockUtils.canPlaceGuardBlock(player, level, gp)) {
+                    Vec3 guardTarget = Vec3.atBottomCenterOf(gp);
+                    TargetingUtils.lookAt(player, guardTarget);
+                    player.getInventory().setSelectedSlot(guardSlot);
+                    gameMode.useItemOn(
+                            player,
+                            InteractionHand.MAIN_HAND,
+                            new BlockHitResult(guardTarget, Direction.UP, gp.below(), false)
+                    );
+                }
+                currentStep = Step.START_DRAW;
+            }
+
             case START_DRAW -> {
                 player.getInventory().setSelectedSlot(bowSlot);
                 player.setYRot(activePlan.yaw());
@@ -208,7 +228,11 @@ public class InstaCartClient implements ClientModInitializer {
             return;
         }
 
-        ShotPlan plan = findBestShotPlan(player, level);
+        guardSlot = RudyConfig.INSTANCE.guardBlockEnabled
+                ? GuardBlockUtils.findGuardBlockSlot(inv)
+                : -1;
+
+        ShotPlan plan = findBestShotPlan(player, level, guardSlot != -1);
         if (plan == null) {
             return;
         }
@@ -219,10 +243,12 @@ public class InstaCartClient implements ClientModInitializer {
         }
 
         this.activePlan = plan;
-        this.currentStep = Step.START_DRAW;
+        this.currentStep = (plan.guardPos() != null && guardSlot != -1)
+                ? Step.PLACE_GUARD_BLOCK
+                : Step.START_DRAW;
     }
 
-    private ShotPlan findBestShotPlan(LocalPlayer player, ClientLevel level) {
+    private ShotPlan findBestShotPlan(LocalPlayer player, ClientLevel level, boolean allowGuardBlock) {
         double wrappedYaw = Mth.wrapDegrees(player.getYRot());
         int octant = Math.floorMod(Math.round(wrappedYaw / 45.0f), 8);
         int dx = OCTANT_DX[octant];
@@ -253,9 +279,20 @@ public class InstaCartClient implements ClientModInitializer {
                     continue;
                 }
 
-                ShotPlan solved = solveBallistics(player, level, eyePos, candidateRail);
+                BlockPos guardPos = allowGuardBlock
+                        ? GuardBlockUtils.findInstaGuardBlockPos(player, level, candidateRail)
+                        : null;
+
+                ShotPlan solved = solveBallistics(player, level, eyePos, candidateRail, guardPos);
                 if (solved != null) {
                     return solved;
+                }
+                if (guardPos != null) {
+                    // Fall back cleanly without a guard block if a low ceiling blocks arcing over it
+                    solved = solveBallistics(player, level, eyePos, candidateRail, null);
+                    if (solved != null) {
+                        return solved;
+                    }
                 }
             }
         }
@@ -266,7 +303,8 @@ public class InstaCartClient implements ClientModInitializer {
             LocalPlayer player,
             ClientLevel level,
             Vec3 eyePos,
-            BlockPos railPos
+            BlockPos railPos,
+            BlockPos guardPos
     ) {
         Vec3 spawn = new Vec3(eyePos.x, eyePos.y - 0.1, eyePos.z);
         Vec3 center = Vec3.atBottomCenterOf(railPos);
@@ -308,6 +346,11 @@ public class InstaCartClient implements ClientModInitializer {
                     y += vy;
                     Vec3 nextPos = new Vec3(spawn.x + dirX * h, y, spawn.z + dirZ * h);
 
+                    if (guardPos != null && GuardBlockUtils.segmentIntersectsBlock(prevPos, nextPos, guardPos)) {
+                        blocked = true;
+                        break;
+                    }
+
                     BlockHitResult hit = level.clip(new ClipContext(
                             prevPos,
                             nextPos,
@@ -323,7 +366,7 @@ public class InstaCartClient implements ClientModInitializer {
                     if (tick >= 3 && h >= hitMinH && h <= hitMaxH && y >= cartMinY && y <= cartMaxY) {
                         if (tick < bestFlight) {
                             bestFlight = tick;
-                            bestForTicks = new ShotPlan(railPos, yaw, (float) pitchDeg, drawTicks);
+                            bestForTicks = new ShotPlan(railPos, guardPos, yaw, (float) pitchDeg, drawTicks);
                         }
                         break;
                     }
@@ -418,5 +461,6 @@ public class InstaCartClient implements ClientModInitializer {
         activePlan = null;
         ticksDrawn = 0;
         reloadWaitTicks = 0;
+        guardSlot = -1;
     }
 }
