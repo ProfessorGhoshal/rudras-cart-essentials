@@ -83,8 +83,8 @@ public class CartSightClient implements ClientModInitializer {
                         BlockPos candidate = GuardBlockUtils.findXbowGuardBlockPos(
                                 player, mc.level, cachedPlan.railPos(), cachedPlan.firePos());
                         if (candidate != null
-                                && !GuardBlockUtils.segmentIntersectsBlock(
-                                        player.getEyePosition(), cachedPlan.cartAim(), candidate)) {
+                                && GuardBlockUtils.findClearXbowLookTarget(
+                                        player, cachedPlan.railPos(), cachedPlan.firePos(), candidate) != null) {
                             cachedGuardPos = candidate;
                         } else {
                             cachedGuardPos = null;
@@ -160,7 +160,7 @@ public class CartSightClient implements ClientModInitializer {
 
             BlockPos guard = cachedGuardPos;
             if (cfg.guardBlockEnabled && cfg.cartSightShowGuard && guard != null) {
-                int guardRgb = 0x33FF66; // Lime shield highlight
+                int guardRgb = 0x33FF66;
                 GizmoStyle style = GizmoStyle.strokeAndFill(
                         RudyConfig.argb(guardRgb, 0.95f),
                         lineW,
