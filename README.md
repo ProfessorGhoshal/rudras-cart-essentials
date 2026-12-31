@@ -69,3 +69,12 @@ A **100% client-side** 18-mod **Fabric 26.3** utility and QoL suite built for **
 
 ```bash
 ./gradlew build
+
+## v1.0.0 — Initial Release (Minecraft 26.3 / Fabric)
+
+- Complete 18-mod client-side Cart PvP utility & QoL suite powered by `rudylib`.
+- Includes `xbowcart` & `instacart` sequencers with flat (`dy == 0`) **Guard Block** protection and spawn-corrected bolt clearance.
+- Adds 3D `rudycartsight` previews (rail, fire, Guard Block shield, Flame-bow arc, Safe-Zone ring).
+- Includes `rudycartconfig` (Esc menu → **Rudy's Cart Config**) with 7 tabs and 3 presets (`Practice`, `Duel`, `Minimal`).
+- Adds `rudycarthud`, `rudycartstats`, `rudycartassistant`, `rudyautototem`, `rudykit`, `rudyxloader`, `rudyreticle`, `rudyrestock`, `rudyslotlock`, `rudycheck`, `rudyseq`, `rudyalerts`, and `rudyfeel`.
+- Fair-play notice: intended strictly for singleplayer and private/friendly matches with everyone's agreement.
