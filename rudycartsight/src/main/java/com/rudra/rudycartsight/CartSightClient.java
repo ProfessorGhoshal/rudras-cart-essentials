@@ -30,7 +30,8 @@ public class CartSightClient implements ClientModInitializer {
 
     private static KeyMapping toggleKey;
 
-    private static TargetingUtils.CartPlan cachedPlan = null;
+    private static BlockPos cachedRailPos = null;
+    private static BlockPos cachedFirePos = null;
     private static BlockPos cachedGuardPos = null;
     private static boolean cachedSafe = true;
 
@@ -52,49 +53,50 @@ public class CartSightClient implements ClientModInitializer {
             LocalPlayer player = mc.player;
             RudyConfig cfg = RudyConfig.INSTANCE;
             if (player == null || mc.level == null || !cfg.cartSightEnabled) {
-                cachedPlan = null;
-                cachedGuardPos = null;
+                clearCache();
                 return;
             }
 
             boolean hasCarts = InventoryUtils.findHotbarSlot(
                     player.getInventory(), stack -> stack.is(Items.TNT_MINECART)) != -1;
             if (!hasCarts) {
-                cachedPlan = null;
-                cachedGuardPos = null;
+                clearCache();
                 return;
             }
 
             if (cfg.cartSightHoldOnly && !isHoldingSightItem(player.getMainHandItem())) {
-                cachedPlan = null;
-                cachedGuardPos = null;
+                clearCache();
                 return;
             }
 
-            cachedPlan = TargetingUtils.findCartPlan(player, mc.level);
-            if (cachedPlan != null) {
-                cachedSafe = TargetingUtils.passesBlastGuard(player, cachedPlan.railPos());
+            TargetingUtils.CartPlan basePlan = TargetingUtils.findCartPlan(player, mc.level);
+            if (basePlan == null) {
+                clearCache();
+                return;
+            }
+
+            if (hasFlameBow(player.getMainHandItem())) {
+                cachedRailPos = basePlan.railPos();
+                cachedFirePos = basePlan.firePos();
+                cachedSafe = TargetingUtils.passesBlastGuard(player, cachedRailPos);
                 if (cfg.guardBlockEnabled && cfg.cartSightShowGuard
                         && GuardBlockUtils.findGuardBlockSlot(player.getInventory()) != -1) {
-                    if (hasFlameBow(player.getMainHandItem())) {
-                        cachedGuardPos = GuardBlockUtils.findInstaGuardBlockPos(
-                                player, mc.level, cachedPlan.railPos());
-                    } else {
-                        BlockPos candidate = GuardBlockUtils.findXbowGuardBlockPos(
-                                player, mc.level, cachedPlan.railPos(), cachedPlan.firePos());
-                        if (candidate != null
-                                && GuardBlockUtils.findClearXbowLookTarget(
-                                        player, cachedPlan.railPos(), cachedPlan.firePos(), candidate) != null) {
-                            cachedGuardPos = candidate;
-                        } else {
-                            cachedGuardPos = null;
-                        }
-                    }
+                    cachedGuardPos = GuardBlockUtils.findInstaGuardBlockPos(
+                            player, mc.level, cachedRailPos);
                 } else {
                     cachedGuardPos = null;
                 }
             } else {
-                cachedGuardPos = null;
+                GuardBlockUtils.XbowPlanResult resolved = GuardBlockUtils.resolveXbowPlan(
+                        player, mc.level, basePlan, cfg.guardBlockEnabled);
+                if (resolved == null) {
+                    clearCache();
+                    return;
+                }
+                cachedRailPos = resolved.railPos();
+                cachedFirePos = resolved.firePos();
+                cachedSafe = TargetingUtils.passesBlastGuard(player, cachedRailPos);
+                cachedGuardPos = cfg.cartSightShowGuard ? resolved.guardPos() : null;
             }
         });
 
@@ -117,11 +119,11 @@ public class CartSightClient implements ClientModInitializer {
                 drawBowArc(player, cfg);
             }
 
-            TargetingUtils.CartPlan plan = cachedPlan;
-            if (plan == null) return;
+            BlockPos rail = cachedRailPos;
+            BlockPos fire = cachedFirePos;
+            if (rail == null || fire == null) return;
 
             if (cfg.cartSightShowRail) {
-                BlockPos rail = plan.railPos();
                 int rgb = cachedSafe ? cfg.getRailRgb() : cfg.getBlockedRgb();
                 GizmoStyle style = GizmoStyle.strokeAndFill(
                         RudyConfig.argb(rgb, 0.95f),
@@ -140,7 +142,6 @@ public class CartSightClient implements ClientModInitializer {
             }
 
             if (cfg.cartSightShowFire) {
-                BlockPos fire = plan.firePos();
                 int rgb = cfg.getFireRgb();
                 GizmoStyle style = GizmoStyle.strokeAndFill(
                         RudyConfig.argb(rgb, 0.95f),
@@ -177,6 +178,12 @@ public class CartSightClient implements ClientModInitializer {
                 }
             }
         });
+    }
+
+    private static void clearCache() {
+        cachedRailPos = null;
+        cachedFirePos = null;
+        cachedGuardPos = null;
     }
 
     private static void drawSafeRing(LocalPlayer player, RudyConfig cfg) {
