@@ -91,6 +91,8 @@ public class RudyCartConfigScreen extends Screen {
                 addToggle(leftX, y0 + rowStep * 4, colW, "Insta-Cart", () -> cfg.instaCartEnabled, v -> cfg.instaCartEnabled = v);
                 addStepper(rightX, y0 + rowStep * 4, colW, "Bow: " + cfg.instaCartPowerTicks + "t",
                         () -> cfg.instaCartPowerTicks--, () -> cfg.instaCartPowerTicks++);
+                addToggle(leftX, y0 + rowStep * 5, colW, "Guard Block", () -> cfg.guardBlockEnabled, v -> cfg.guardBlockEnabled = v);
+                addToggle(rightX, y0 + rowStep * 5, colW, "Guard Box", () -> cfg.cartSightShowGuard, v -> cfg.cartSightShowGuard = v);
             }
             case SIGHT -> {
                 addToggle(leftX, y0, colW, "Cart Sight", () -> cfg.cartSightEnabled, v -> cfg.cartSightEnabled = v);
@@ -315,6 +317,8 @@ public class RudyCartConfigScreen extends Screen {
                 cfg.xbowReloadNotify = true;
                 cfg.instaCartEnabled = true;
                 cfg.instaCartPowerTicks = 3;
+                cfg.guardBlockEnabled = true;
+                cfg.cartSightShowGuard = true;
             }
             case SIGHT -> {
                 cfg.cartSightEnabled = true;
