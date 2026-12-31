@@ -48,10 +48,6 @@ public final class GuardBlockUtils {
                 && state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
     }
 
-    /**
-     * For xbowcart: finds the empty foot-level (dy == 0) block between the player and firePos.
-     * Returns null for -1/+1/+2 slopes or when there is no open gap between player and fire.
-     */
     public static BlockPos findXbowGuardBlockPos(
             LocalPlayer player,
             ClientLevel level,
@@ -74,10 +70,6 @@ public final class GuardBlockUtils {
         return canPlaceGuardBlock(player, level, candidate) ? candidate : null;
     }
 
-    /**
-     * For instacart: finds the foot-level (dy == 0) block directly in front of railPos.
-     * Returns null for -1/+1/+2 slopes or when railPos is adjacent to the player.
-     */
     public static BlockPos findInstaGuardBlockPos(
             LocalPlayer player,
             ClientLevel level,
@@ -115,5 +107,102 @@ public final class GuardBlockUtils {
 
     public static boolean segmentIntersectsBlock(Vec3 start, Vec3 end, BlockPos blockPos) {
         return new AABB(blockPos).clip(start, end).isPresent();
+    }
+
+    /**
+     * Simulates a real crossbow bolt spawning at (eyeY - 0.1) at 3.15 blocks/tick.
+     * Returns an eye-relative look target whose bolt clears the padded guard block,
+     * passes through firePos to ignite, and hits the upper face of the TNT minecart.
+     * Returns null if no clear shot exists (so we never place a block that eats our bolt).
+     */
+    public static Vec3 findClearXbowLookTarget(
+            LocalPlayer player,
+            BlockPos railPos,
+            BlockPos firePos,
+            BlockPos guardPos
+    ) {
+        if (player == null || railPos == null || firePos == null || guardPos == null) {
+            return null;
+        }
+
+        Vec3 eye = player.getEyePosition();
+        Vec3 spawn = new Vec3(eye.x, eye.y - 0.1, eye.z);
+
+        // Padded guard box so the bolt never snags the top edge/corner
+        AABB guardBox = new AABB(
+                guardPos.getX() - 0.02, guardPos.getY(), guardPos.getZ() - 0.02,
+                guardPos.getX() + 1.02, guardPos.getY() + 1.04, guardPos.getZ() + 1.02
+        );
+        // Full 1-block fire ignition volume
+        AABB fireBox = new AABB(
+                firePos.getX(), firePos.getY(), firePos.getZ(),
+                firePos.getX() + 1.0, firePos.getY() + 1.0, firePos.getZ() + 1.0
+        );
+        // TNT minecart hitbox sits slightly above rail floor up to ~0.76
+        AABB cartBox = new AABB(
+                railPos.getX() + 0.02, railPos.getY() + 0.06, railPos.getZ() + 0.02,
+                railPos.getX() + 0.98, railPos.getY() + 0.76, railPos.getZ() + 0.98
+        );
+
+        Vec3 center = Vec3.atBottomCenterOf(railPos);
+        double[] yOffsets = { 0.70, 0.66, 0.62, 0.58, 0.54, 0.73 };
+        double[] towardOffsets = { 0.0, 0.18, -0.18, 0.30 };
+
+        Vec3 toRail = new Vec3(center.x - spawn.x, 0.0, center.z - spawn.z);
+        double horizLen = toRail.length();
+        if (horizLen < 0.5) return null;
+        Vec3 fwd = toRail.scale(1.0 / horizLen);
+
+        for (double yOff : yOffsets) {
+            for (double along : towardOffsets) {
+                Vec3 aimPoint = new Vec3(
+                        center.x + fwd.x * along,
+                        railPos.getY() + yOff,
+                        center.z + fwd.z * along
+                );
+                Vec3 dir = aimPoint.subtract(spawn).normalize();
+                if (simBoltClearsAndHits(spawn, dir, guardBox, fireBox, cartBox)) {
+                    // Return target relative to eye position so lookAt matches exact spawn direction
+                    return eye.add(dir.scale(3.0));
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean simBoltClearsAndHits(
+            Vec3 spawn,
+            Vec3 dir,
+            AABB guardBox,
+            AABB fireBox,
+            AABB cartBox
+    ) {
+        double speed = 3.15;
+        Vec3 vel = dir.scale(speed);
+        Vec3 pos = spawn;
+        boolean touchedFire = false;
+
+        // Sub-step each tick for accurate edge clipping
+        for (int tick = 0; tick < 6; tick++) {
+            Vec3 next = pos.add(vel);
+            int subSteps = 6;
+            Vec3 prevSub = pos;
+            for (int s = 1; s <= subSteps; s++) {
+                Vec3 curSub = pos.lerp(next, (double) s / subSteps);
+                if (guardBox.clip(prevSub, curSub).isPresent()) {
+                    return false;
+                }
+                if (fireBox.clip(prevSub, curSub).isPresent() || fireBox.contains(curSub)) {
+                    touchedFire = true;
+                }
+                if (cartBox.clip(prevSub, curSub).isPresent() || cartBox.contains(curSub)) {
+                    return touchedFire;
+                }
+                prevSub = curSub;
+            }
+            pos = next;
+            vel = new Vec3(vel.x * 0.99, vel.y * 0.99 - 0.05, vel.z * 0.99);
+        }
+        return false;
     }
 }
