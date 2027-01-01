@@ -33,6 +33,8 @@ public class CartSightClient implements ClientModInitializer {
     private static BlockPos cachedRailPos = null;
     private static BlockPos cachedFirePos = null;
     private static BlockPos cachedGuardPos = null;
+    private static Vec3 cachedImpactPoint = null;
+    private static boolean cachedGuardFragile = false;
     private static boolean cachedSafe = true;
 
     @Override
@@ -75,12 +77,16 @@ public class CartSightClient implements ClientModInitializer {
                 return;
             }
 
+            int guardSlot = GuardBlockUtils.findGuardBlockSlot(player.getInventory());
+            cachedGuardFragile = (guardSlot != -1)
+                    && GuardBlockUtils.isFragileGuardBlock(player.getInventory().getItem(guardSlot));
+
             if (hasFlameBow(player.getMainHandItem())) {
                 cachedRailPos = basePlan.railPos();
                 cachedFirePos = basePlan.firePos();
                 cachedSafe = TargetingUtils.passesBlastGuard(player, cachedRailPos);
-                if (cfg.guardBlockEnabled && cfg.cartSightShowGuard
-                        && GuardBlockUtils.findGuardBlockSlot(player.getInventory()) != -1) {
+                cachedImpactPoint = null;
+                if (cfg.guardBlockEnabled && cfg.cartSightShowGuard && guardSlot != -1) {
                     cachedGuardPos = GuardBlockUtils.findInstaGuardBlockPos(
                             player, mc.level, cachedRailPos);
                 } else {
@@ -97,6 +103,7 @@ public class CartSightClient implements ClientModInitializer {
                 cachedFirePos = resolved.firePos();
                 cachedSafe = TargetingUtils.passesBlastGuard(player, cachedRailPos);
                 cachedGuardPos = cfg.cartSightShowGuard ? resolved.guardPos() : null;
+                cachedImpactPoint = resolved.impactPoint();
             }
         });
 
@@ -161,7 +168,8 @@ public class CartSightClient implements ClientModInitializer {
 
             BlockPos guard = cachedGuardPos;
             if (cfg.guardBlockEnabled && cfg.cartSightShowGuard && guard != null) {
-                int guardRgb = 0x33FF66;
+                // Strong block = Neon Lime, Fragile block (dirt/wool/wood) = Warning Amber
+                int guardRgb = cachedGuardFragile ? 0xFFAA00 : 0x33FF66;
                 GizmoStyle style = GizmoStyle.strokeAndFill(
                         RudyConfig.argb(guardRgb, 0.95f),
                         lineW,
@@ -177,6 +185,27 @@ public class CartSightClient implements ClientModInitializer {
                     Gizmos.cuboid(guardBox, style);
                 }
             }
+
+            // Predicted bolt impact marker on the TNT minecart
+            Vec3 impact = cachedImpactPoint;
+            if (cfg.cartSightImpactDot && impact != null) {
+                int dotRgb = cachedSafe ? 0x33FF66 : cfg.getBlockedRgb();
+                GizmoStyle dotStyle = GizmoStyle.strokeAndFill(
+                        RudyConfig.argb(dotRgb, 1.0f),
+                        1.8f,
+                        RudyConfig.argb(dotRgb, 0.65f)
+                );
+                double s = 0.055;
+                AABB dot = new AABB(
+                        impact.x - s, impact.y - s, impact.z - s,
+                        impact.x + s, impact.y + s, impact.z + s
+                );
+                if (cfg.cartSightAlwaysOnTop) {
+                    Gizmos.cuboid(dot, dotStyle).setAlwaysOnTop();
+                } else {
+                    Gizmos.cuboid(dot, dotStyle);
+                }
+            }
         });
     }
 
@@ -184,6 +213,8 @@ public class CartSightClient implements ClientModInitializer {
         cachedRailPos = null;
         cachedFirePos = null;
         cachedGuardPos = null;
+        cachedImpactPoint = null;
+        cachedGuardFragile = false;
     }
 
     private static void drawSafeRing(LocalPlayer player, RudyConfig cfg) {
