@@ -18,23 +18,70 @@ import net.minecraft.world.phys.Vec3;
 
 public final class GuardBlockUtils {
 
+    public record XbowShot(Vec3 lookTarget, Vec3 impactPoint) {}
+
     public record XbowPlanResult(
             BlockPos railPos,
             BlockPos firePos,
             Vec3 cartAim,
             BlockPos guardPos,
-            Vec3 guardShotTarget
+            Vec3 guardShotTarget,
+            Vec3 impactPoint
     ) {}
 
     private GuardBlockUtils() {}
 
+    /**
+     * Picks a hotbar Guard Block slot according to RudyConfig.INSTANCE.guardBlockPriority:
+     * 0 = Tanky First (highest blast resistance), 1 = Cheapest First, 2 = Right-to-Left.
+     */
     public static int findGuardBlockSlot(Inventory inv) {
+        int mode = Math.floorMod(RudyConfig.INSTANCE.guardBlockPriority, 3);
+
+        if (mode == 2) {
+            for (int i = 8; i >= 0; i--) {
+                if (isValidGuardBlock(inv.getItem(i))) {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        int bestSlot = -1;
+        float bestRes = (mode == 0) ? -1.0f : Float.MAX_VALUE;
+
         for (int i = 0; i < 9; i++) {
-            if (isValidGuardBlock(inv.getItem(i))) {
-                return i;
+            ItemStack stack = inv.getItem(i);
+            if (!isValidGuardBlock(stack)) continue;
+            float res = getBlockBlastResistance(stack);
+            if (mode == 0) {
+                if (res > bestRes) {
+                    bestRes = res;
+                    bestSlot = i;
+                }
+            } else {
+                if (res < bestRes) {
+                    bestRes = res;
+                    bestSlot = i;
+                }
             }
         }
-        return -1;
+        return bestSlot;
+    }
+
+    public static float getBlockBlastResistance(ItemStack stack) {
+        if (stack.isEmpty() || !(stack.getItem() instanceof BlockItem blockItem)) {
+            return 0.0f;
+        }
+        return blockItem.getBlock().getExplosionResistance();
+    }
+
+    /**
+     * True when the block has weak blast resistance (e.g. dirt, wool, wood planks, glass),
+     * so Cart Sight can color the shield amber instead of lime.
+     */
+    public static boolean isFragileGuardBlock(ItemStack stack) {
+        return getBlockBlastResistance(stack) < 4.0f;
     }
 
     public static boolean isValidGuardBlock(ItemStack stack) {
@@ -57,14 +104,8 @@ public final class GuardBlockUtils {
     }
 
     /**
-     * Resolves the xbowcart placement plan with flat (dy == 0) Guard Block support
-     * for BOTH cardinal and ordinal (diagonal) directions.
-     *
-     * On flat diagonal shots, tries pushing the plan out one block
-     * (guard = step 1, fire = step 2, rail = step 3) within Survival reach and
-     * with verified crossbow bolt clearance. Falls back silently to basePlan
-     * if Guard Block is off, no block is in the hotbar, step 3 is blocked/out of
-     * reach, or no clear bolt trajectory exists.
+     * Resolves the xbowcart placement plan with Guard Block support for BOTH
+     * cardinal and ordinal (diagonal) directions, plus optional -1/+1/+2 slopes.
      */
     public static XbowPlanResult resolveXbowPlan(
             LocalPlayer player,
@@ -79,52 +120,62 @@ public final class GuardBlockUtils {
         BlockPos railPos = basePlan.railPos();
         BlockPos firePos = basePlan.firePos();
         Vec3 cartAim = basePlan.cartAim();
+        Vec3 baseImpact = findDirectImpactPoint(player, railPos, firePos);
 
         if (!guardEnabled || findGuardBlockSlot(player.getInventory()) == -1) {
-            return new XbowPlanResult(railPos, firePos, cartAim, null, null);
+            return new XbowPlanResult(railPos, firePos, cartAim, null, null, baseImpact);
         }
 
         BlockPos base = player.blockPosition();
-        if (railPos.getY() != base.getY() || firePos.getY() != base.getY()) {
-            return new XbowPlanResult(railPos, firePos, cartAim, null, null);
+        int dy = railPos.getY() - base.getY();
+        boolean allowSlope = RudyConfig.INSTANCE.guardBlockSlopeEnabled;
+        if (allowSlope ? (dy < -1 || dy > 2) : (dy != 0)) {
+            return new XbowPlanResult(railPos, firePos, cartAim, null, null, baseImpact);
         }
 
         int stepX = Integer.signum(firePos.getX() - base.getX());
         int stepZ = Integer.signum(firePos.getZ() - base.getZ());
+        int[] yCandidates = getGuardYCandidates(base.getY(), dy);
 
-        // Flat diagonal (ordinal) shot: try pushing out to step 3 so guard fits at step 1
+        // Diagonal (ordinal) shot: try pushing out to step 3 so guard fits at step 1
         if (stepX != 0 && stepZ != 0) {
-            if (firePos.equals(base.offset(stepX, 0, stepZ))
-                    && railPos.equals(base.offset(stepX * 2, 0, stepZ * 2))) {
-                BlockPos extGuard = base.offset(stepX, 0, stepZ);
-                BlockPos extFire = base.offset(stepX * 2, 0, stepZ * 2);
-                BlockPos extRail = base.offset(stepX * 3, 0, stepZ * 3);
+            if (firePos.equals(base.offset(stepX, dy, stepZ))
+                    && railPos.equals(base.offset(stepX * 2, dy, stepZ * 2))) {
+                BlockPos extFire = base.offset(stepX * 2, dy, stepZ * 2);
+                BlockPos extRail = base.offset(stepX * 3, dy, stepZ * 3);
 
-                if (canPlaceAt(player, level, extRail)
-                        && canPlaceAt(player, level, extFire)
-                        && canPlaceGuardBlock(player, level, extGuard)
-                        && !extGuard.equals(extRail)
-                        && !extGuard.equals(extFire)) {
-                    Vec3 clearTarget = findClearXbowLookTarget(player, extRail, extFire, extGuard);
-                    if (clearTarget != null) {
-                        Vec3 extCartAim = Vec3.atBottomCenterOf(extRail).add(0.0, 0.35, 0.0);
-                        return new XbowPlanResult(extRail, extFire, extCartAim, extGuard, clearTarget);
+                if (canPlaceAt(player, level, extRail) && canPlaceAt(player, level, extFire)) {
+                    for (int gy : yCandidates) {
+                        BlockPos extGuard = new BlockPos(base.getX() + stepX, gy, base.getZ() + stepZ);
+                        if (extGuard.equals(extRail) || extGuard.equals(extFire)) continue;
+                        if (!canPlaceGuardBlock(player, level, extGuard)) continue;
+
+                        XbowShot shot = findClearXbowShot(player, extRail, extFire, extGuard);
+                        if (shot != null) {
+                            Vec3 extCartAim = Vec3.atBottomCenterOf(extRail).add(0.0, 0.35, 0.0);
+                            return new XbowPlanResult(extRail, extFire, extCartAim, extGuard, shot.lookTarget(), shot.impactPoint());
+                        }
                     }
                 }
             }
-            return new XbowPlanResult(railPos, firePos, cartAim, null, null);
+            return new XbowPlanResult(railPos, firePos, cartAim, null, null, baseImpact);
         }
 
-        // Flat cardinal shot: existing step 1 guard logic
-        BlockPos guardPos = findXbowGuardBlockPos(player, level, railPos, firePos);
-        if (guardPos != null) {
-            Vec3 clearTarget = findClearXbowLookTarget(player, railPos, firePos, guardPos);
-            if (clearTarget != null) {
-                return new XbowPlanResult(railPos, firePos, cartAim, guardPos, clearTarget);
+        // Cardinal shot: try preferred guard Y candidate(s) with verified bolt clearance
+        if (stepX != 0 || stepZ != 0) {
+            for (int gy : yCandidates) {
+                BlockPos guardPos = new BlockPos(base.getX() + stepX, gy, base.getZ() + stepZ);
+                if (guardPos.equals(railPos) || guardPos.equals(firePos)) continue;
+                if (!canPlaceGuardBlock(player, level, guardPos)) continue;
+
+                XbowShot shot = findClearXbowShot(player, railPos, firePos, guardPos);
+                if (shot != null) {
+                    return new XbowPlanResult(railPos, firePos, cartAim, guardPos, shot.lookTarget(), shot.impactPoint());
+                }
             }
         }
 
-        return new XbowPlanResult(railPos, firePos, cartAim, null, null);
+        return new XbowPlanResult(railPos, firePos, cartAim, null, null, baseImpact);
     }
 
     public static BlockPos findXbowGuardBlockPos(
@@ -135,18 +186,23 @@ public final class GuardBlockUtils {
     ) {
         if (railPos == null || firePos == null) return null;
         BlockPos base = player.blockPosition();
-        if (railPos.getY() != base.getY() || firePos.getY() != base.getY()) {
+        int dy = railPos.getY() - base.getY();
+        boolean allowSlope = RudyConfig.INSTANCE.guardBlockSlopeEnabled;
+        if (allowSlope ? (dy < -1 || dy > 2) : (dy != 0)) {
             return null;
         }
         int stepX = Integer.signum(firePos.getX() - base.getX());
         int stepZ = Integer.signum(firePos.getZ() - base.getZ());
         if (stepX == 0 && stepZ == 0) return null;
 
-        BlockPos candidate = base.offset(stepX, 0, stepZ);
-        if (candidate.equals(railPos) || candidate.equals(firePos)) {
-            return null;
+        for (int gy : getGuardYCandidates(base.getY(), dy)) {
+            BlockPos candidate = new BlockPos(base.getX() + stepX, gy, base.getZ() + stepZ);
+            if (candidate.equals(railPos) || candidate.equals(firePos)) continue;
+            if (canPlaceGuardBlock(player, level, candidate)) {
+                return candidate;
+            }
         }
-        return canPlaceGuardBlock(player, level, candidate) ? candidate : null;
+        return null;
     }
 
     public static BlockPos findInstaGuardBlockPos(
@@ -156,24 +212,37 @@ public final class GuardBlockUtils {
     ) {
         if (railPos == null) return null;
         BlockPos base = player.blockPosition();
-        if (railPos.getY() != base.getY()) {
+        int dy = railPos.getY() - base.getY();
+        boolean allowSlope = RudyConfig.INSTANCE.guardBlockSlopeEnabled;
+        if (allowSlope ? (dy < -1 || dy > 2) : (dy != 0)) {
             return null;
         }
         int stepX = Integer.signum(railPos.getX() - base.getX());
         int stepZ = Integer.signum(railPos.getZ() - base.getZ());
         if (stepX == 0 && stepZ == 0) return null;
 
-        BlockPos candidate = base.offset(stepX, 0, stepZ);
-        if (candidate.equals(railPos)) {
-            return null;
+        for (int gy : getGuardYCandidates(base.getY(), dy)) {
+            BlockPos candidate = new BlockPos(base.getX() + stepX, gy, base.getZ() + stepZ);
+            if (candidate.equals(railPos)) continue;
+            if (canPlaceGuardBlock(player, level, candidate)) {
+                return candidate;
+            }
         }
-        return canPlaceGuardBlock(player, level, candidate) ? candidate : null;
+        return null;
+    }
+
+    private static int[] getGuardYCandidates(int baseY, int dy) {
+        return switch (dy) {
+            case -1 -> new int[]{baseY - 1, baseY};
+            case 1 -> new int[]{baseY, baseY + 1};
+            case 2 -> new int[]{baseY + 1, baseY};
+            default -> new int[]{baseY};
+        };
     }
 
     /**
      * Returns the nearest point on the top face of pos.below() (clamped inward
      * by 0.1 so clicks always land squarely on the intended block face).
-     * Keeps diagonal step-3 rail placement inside Survival's 4.5-block reach.
      */
     public static Vec3 getReachableTopFacePoint(LocalPlayer player, BlockPos pos) {
         Vec3 eye = player.getEyePosition();
@@ -205,7 +274,8 @@ public final class GuardBlockUtils {
             return false;
         }
         double maxReach = Math.max(1.0, player.blockInteractionRange() - 0.05);
-        return player.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) <= maxReach * maxReach;
+        Vec3 hitPoint = getReachableTopFacePoint(player, pos);
+        return player.getEyePosition().distanceToSqr(hitPoint) <= maxReach * maxReach;
     }
 
     public static boolean segmentIntersectsBlock(Vec3 start, Vec3 end, BlockPos blockPos) {
@@ -213,12 +283,23 @@ public final class GuardBlockUtils {
     }
 
     /**
-     * Simulates a real crossbow bolt spawning at (eyeY - 0.1) at 3.15 blocks/tick.
-     * Returns an eye-relative look target whose bolt clears the padded guard block,
-     * passes through firePos to ignite, and hits the upper face of the TNT minecart.
-     * Returns null if no clear shot exists (so we never place a block that eats our bolt).
+     * Backwards-compatible helper returning just the eye-relative look target.
      */
     public static Vec3 findClearXbowLookTarget(
+            LocalPlayer player,
+            BlockPos railPos,
+            BlockPos firePos,
+            BlockPos guardPos
+    ) {
+        XbowShot shot = findClearXbowShot(player, railPos, firePos, guardPos);
+        return (shot != null) ? shot.lookTarget() : null;
+    }
+
+    /**
+     * Simulates a real crossbow bolt spawning at (eyeY - 0.1) at 3.15 blocks/tick.
+     * Returns both the look target and predicted cart impact point.
+     */
+    public static XbowShot findClearXbowShot(
             LocalPlayer player,
             BlockPos railPos,
             BlockPos firePos,
@@ -231,17 +312,14 @@ public final class GuardBlockUtils {
         Vec3 eye = player.getEyePosition();
         Vec3 spawn = new Vec3(eye.x, eye.y - 0.1, eye.z);
 
-        // Padded guard box so the bolt never snags the top edge/corner
         AABB guardBox = new AABB(
                 guardPos.getX() - 0.02, guardPos.getY(), guardPos.getZ() - 0.02,
                 guardPos.getX() + 1.02, guardPos.getY() + 1.04, guardPos.getZ() + 1.02
         );
-        // Full 1-block fire ignition volume
         AABB fireBox = new AABB(
                 firePos.getX(), firePos.getY(), firePos.getZ(),
                 firePos.getX() + 1.0, firePos.getY() + 1.0, firePos.getZ() + 1.0
         );
-        // TNT minecart hitbox sits slightly above rail floor up to ~0.76
         AABB cartBox = new AABB(
                 railPos.getX() + 0.02, railPos.getY() + 0.06, railPos.getZ() + 0.02,
                 railPos.getX() + 0.98, railPos.getY() + 0.76, railPos.getZ() + 0.98
@@ -264,16 +342,33 @@ public final class GuardBlockUtils {
                         center.z + fwd.z * along
                 );
                 Vec3 dir = aimPoint.subtract(spawn).normalize();
-                if (simBoltClearsAndHits(spawn, dir, guardBox, fireBox, cartBox)) {
-                    // Return target relative to eye position so lookAt matches exact spawn direction
-                    return eye.add(dir.scale(3.0));
+                Vec3 impact = simBoltImpact(spawn, dir, guardBox, fireBox, cartBox);
+                if (impact != null) {
+                    return new XbowShot(eye.add(dir.scale(3.0)), impact);
                 }
             }
         }
         return null;
     }
 
-    private static boolean simBoltClearsAndHits(
+    private static Vec3 findDirectImpactPoint(LocalPlayer player, BlockPos railPos, BlockPos firePos) {
+        if (player == null || railPos == null || firePos == null) return null;
+        Vec3 eye = player.getEyePosition();
+        Vec3 spawn = new Vec3(eye.x, eye.y - 0.1, eye.z);
+        Vec3 aimPoint = Vec3.atBottomCenterOf(railPos).add(0.0, 0.35, 0.0);
+        Vec3 dir = aimPoint.subtract(spawn).normalize();
+        AABB fireBox = new AABB(
+                firePos.getX(), firePos.getY(), firePos.getZ(),
+                firePos.getX() + 1.0, firePos.getY() + 1.0, firePos.getZ() + 1.0
+        );
+        AABB cartBox = new AABB(
+                railPos.getX() + 0.02, railPos.getY() + 0.06, railPos.getZ() + 0.02,
+                railPos.getX() + 0.98, railPos.getY() + 0.76, railPos.getZ() + 0.98
+        );
+        return simBoltImpact(spawn, dir, null, fireBox, cartBox);
+    }
+
+    private static Vec3 simBoltImpact(
             Vec3 spawn,
             Vec3 dir,
             AABB guardBox,
@@ -285,27 +380,30 @@ public final class GuardBlockUtils {
         Vec3 pos = spawn;
         boolean touchedFire = false;
 
-        // Sub-step each tick for accurate edge clipping
         for (int tick = 0; tick < 6; tick++) {
             Vec3 next = pos.add(vel);
             int subSteps = 6;
             Vec3 prevSub = pos;
             for (int s = 1; s <= subSteps; s++) {
                 Vec3 curSub = pos.lerp(next, (double) s / subSteps);
-                if (guardBox.clip(prevSub, curSub).isPresent()) {
-                    return false;
+                if (guardBox != null && guardBox.clip(prevSub, curSub).isPresent()) {
+                    return null;
                 }
                 if (fireBox.clip(prevSub, curSub).isPresent() || fireBox.contains(curSub)) {
                     touchedFire = true;
                 }
-                if (cartBox.clip(prevSub, curSub).isPresent() || cartBox.contains(curSub)) {
-                    return touchedFire;
+                var cartHit = cartBox.clip(prevSub, curSub);
+                if (cartHit.isPresent()) {
+                    return touchedFire ? cartHit.get() : null;
+                }
+                if (cartBox.contains(curSub)) {
+                    return touchedFire ? curSub : null;
                 }
                 prevSub = curSub;
             }
             pos = next;
             vel = new Vec3(vel.x * 0.99, vel.y * 0.99 - 0.05, vel.z * 0.99);
         }
-        return false;
+        return null;
     }
 }
