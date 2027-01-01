@@ -61,6 +61,8 @@ public class InstaCartClient implements ClientModInitializer {
     private int railSlot = -1;
     private int cartSlot = -1;
     private int guardSlot = -1;
+    private int cartsToPlace = 1;
+    private int cartsPlaced = 0;
     private boolean holdingUseKey = false;
 
     @Override
@@ -101,7 +103,7 @@ public class InstaCartClient implements ClientModInitializer {
                 if (gp != null && guardSlot >= 0 && guardSlot < 9
                         && GuardBlockUtils.isValidGuardBlock(player.getInventory().getItem(guardSlot))
                         && GuardBlockUtils.canPlaceGuardBlock(player, level, gp)) {
-                    Vec3 guardTarget = Vec3.atBottomCenterOf(gp);
+                    Vec3 guardTarget = GuardBlockUtils.getReachableTopFacePoint(player, gp);
                     TargetingUtils.lookAt(player, guardTarget);
                     player.getInventory().setSelectedSlot(guardSlot);
                     gameMode.useItemOn(
@@ -147,7 +149,7 @@ public class InstaCartClient implements ClientModInitializer {
 
             case PLACE_RAIL -> {
                 BlockPos railPos = activePlan.railPos();
-                Vec3 target = Vec3.atBottomCenterOf(railPos);
+                Vec3 target = GuardBlockUtils.getReachableTopFacePoint(player, railPos);
                 TargetingUtils.lookAt(player, target);
                 player.getInventory().setSelectedSlot(railSlot);
                 gameMode.useItemOn(
@@ -165,15 +167,33 @@ public class InstaCartClient implements ClientModInitializer {
                     return;
                 }
 
-                Vec3 railTarget = Vec3.atBottomCenterOf(railPos).add(0.0, 0.0625, 0.0);
-                TargetingUtils.lookAt(player, railTarget);
-                player.getInventory().setSelectedSlot(cartSlot);
-                gameMode.useItemOn(
-                        player,
-                        InteractionHand.MAIN_HAND,
-                        new BlockHitResult(railTarget, Direction.UP, railPos, false)
-                );
-                RudyEvents.fireCartPlaced("instacart");
+                Inventory inv = player.getInventory();
+                int activeCartSlot = (cartSlot >= 0 && cartSlot < 9 && inv.getItem(cartSlot).is(Items.TNT_MINECART))
+                        ? cartSlot
+                        : InventoryUtils.findHotbarSlot(inv, stack -> stack.is(Items.TNT_MINECART));
+
+                if (activeCartSlot != -1) {
+                    Vec3 railTarget = GuardBlockUtils.getReachableTopFacePoint(player, railPos).add(0.0, 0.0625, 0.0);
+                    TargetingUtils.lookAt(player, railTarget);
+                    inv.setSelectedSlot(activeCartSlot);
+                    gameMode.useItemOn(
+                            player,
+                            InteractionHand.MAIN_HAND,
+                            new BlockHitResult(railTarget, Direction.UP, railPos, false)
+                    );
+                    RudyEvents.fireCartPlaced("instacart");
+                    cartsPlaced++;
+
+                    if (cartsPlaced < cartsToPlace) {
+                        int nextCartSlot = (cartSlot >= 0 && cartSlot < 9 && inv.getItem(cartSlot).is(Items.TNT_MINECART))
+                                ? cartSlot
+                                : InventoryUtils.findHotbarSlot(inv, stack -> stack.is(Items.TNT_MINECART));
+                        if (nextCartSlot != -1) {
+                            currentStep = Step.PLACE_CART;
+                            return;
+                        }
+                    }
+                }
 
                 if (RudyConfig.INSTANCE.autoReloadEnabled) {
                     reloadWaitTicks = Math.max(0, RudyConfig.INSTANCE.autoReloadDelayTicks - 1);
@@ -243,6 +263,8 @@ public class InstaCartClient implements ClientModInitializer {
         }
 
         this.activePlan = plan;
+        this.cartsToPlace = RudyConfig.INSTANCE.doubleCartEnabled ? 2 : 1;
+        this.cartsPlaced = 0;
         this.currentStep = (plan.guardPos() != null && guardSlot != -1)
                 ? Step.PLACE_GUARD_BLOCK
                 : Step.START_DRAW;
@@ -272,7 +294,7 @@ public class InstaCartClient implements ClientModInitializer {
                     continue;
                 }
 
-                Vec3 railClick = Vec3.atBottomCenterOf(candidateRail);
+                Vec3 railClick = GuardBlockUtils.getReachableTopFacePoint(player, candidateRail);
                 Vec3 cartClick = railClick.add(0.0, 0.0625, 0.0);
                 if (eyePos.distanceToSqr(railClick) > maxReachSq
                         || eyePos.distanceToSqr(cartClick) > maxReachSq) {
@@ -288,7 +310,6 @@ public class InstaCartClient implements ClientModInitializer {
                     return solved;
                 }
                 if (guardPos != null) {
-                    // Fall back cleanly without a guard block if a low ceiling blocks arcing over it
                     solved = solveBallistics(player, level, eyePos, candidateRail, null);
                     if (solved != null) {
                         return solved;
@@ -462,5 +483,7 @@ public class InstaCartClient implements ClientModInitializer {
         ticksDrawn = 0;
         reloadWaitTicks = 0;
         guardSlot = -1;
+        cartsToPlace = 1;
+        cartsPlaced = 0;
     }
 }
