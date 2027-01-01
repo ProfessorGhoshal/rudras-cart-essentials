@@ -1,4 +1,3 @@
-
 package com.rudra.xbowcart;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -54,6 +53,8 @@ public class XbowCartClient implements ClientModInitializer {
     private int flintSlot = -1;
     private int crossbowSlot = -1;
     private int guardSlot = -1;
+    private int cartsToPlace = 1;
+    private int cartsPlaced = 0;
     private int reloadWaitTicks = 0;
 
     @Override
@@ -123,15 +124,38 @@ public class XbowCartClient implements ClientModInitializer {
                     reset();
                     return;
                 }
+
+                Inventory inv = player.getInventory();
+                int activeCartSlot = (cartSlot >= 0 && cartSlot < 9 && inv.getItem(cartSlot).is(Items.TNT_MINECART))
+                        ? cartSlot
+                        : InventoryUtils.findHotbarSlot(inv, stack -> stack.is(Items.TNT_MINECART));
+
+                if (activeCartSlot == -1) {
+                    currentStep = Step.IGNITE_FRONT;
+                    return;
+                }
+
                 Vec3 railTarget = GuardBlockUtils.getReachableTopFacePoint(player, railPos).add(0.0, 0.0625, 0.0);
                 TargetingUtils.lookAt(player, railTarget);
-                player.getInventory().setSelectedSlot(cartSlot);
+                inv.setSelectedSlot(activeCartSlot);
                 gameMode.useItemOn(
                         player,
                         InteractionHand.MAIN_HAND,
                         new BlockHitResult(railTarget, Direction.UP, railPos, false)
                 );
                 RudyEvents.fireCartPlaced("xbow");
+                cartsPlaced++;
+
+                // Double-Cart Mode: if another cart is available in hotbar, place a 2nd on the same rail
+                if (cartsPlaced < cartsToPlace) {
+                    int nextCartSlot = (cartSlot >= 0 && cartSlot < 9 && inv.getItem(cartSlot).is(Items.TNT_MINECART))
+                            ? cartSlot
+                            : InventoryUtils.findHotbarSlot(inv, stack -> stack.is(Items.TNT_MINECART));
+                    if (nextCartSlot != -1) {
+                        currentStep = Step.PLACE_CART;
+                        return;
+                    }
+                }
                 currentStep = Step.IGNITE_FRONT;
             }
 
@@ -150,7 +174,6 @@ public class XbowCartClient implements ClientModInitializer {
             }
 
             case PLACE_GUARD_BLOCK -> {
-                // Re-verify bolt clearance from current eye position right before placing
                 Vec3 verifiedTarget = null;
                 if (guardPos != null && guardSlot >= 0 && guardSlot < 9
                         && GuardBlockUtils.isValidGuardBlock(player.getInventory().getItem(guardSlot))
@@ -177,7 +200,6 @@ public class XbowCartClient implements ClientModInitializer {
             case FIRE_CROSSBOW -> {
                 player.getInventory().setSelectedSlot(crossbowSlot);
                 ItemStack held = player.getInventory().getItem(crossbowSlot);
-                // Aim using the spawn-corrected clear vector whenever a guard block was placed
                 TargetingUtils.lookAt(player, guardShotTarget != null ? guardShotTarget : cartAim);
 
                 if (held.is(Items.CROSSBOW) && CrossbowItem.isCharged(held)) {
@@ -255,6 +277,8 @@ public class XbowCartClient implements ClientModInitializer {
         this.guardPos = resolved.guardPos();
         this.guardShotTarget = resolved.guardShotTarget();
         this.guardSlot = (this.guardPos != null) ? GuardBlockUtils.findGuardBlockSlot(inv) : -1;
+        this.cartsToPlace = RudyConfig.INSTANCE.doubleCartEnabled ? 2 : 1;
+        this.cartsPlaced = 0;
         this.currentStep = Step.PLACE_RAIL;
     }
 
@@ -266,6 +290,8 @@ public class XbowCartClient implements ClientModInitializer {
         cartAim = null;
         guardShotTarget = null;
         guardSlot = -1;
+        cartsToPlace = 1;
+        cartsPlaced = 0;
         reloadWaitTicks = 0;
     }
 }
