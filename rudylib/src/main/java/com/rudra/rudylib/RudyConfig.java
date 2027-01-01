@@ -28,6 +28,9 @@ public class RudyConfig {
     public boolean instaCartEnabled = true;
     public int instaCartPowerTicks = 3;
     public boolean guardBlockEnabled = true;
+    public boolean guardBlockSlopeEnabled = true; // v1.1 #1: -1/+1/+2 slopes
+    public int guardBlockPriority = 0;            // v1.1 #2: 0=Tanky, 1=Cheapest, 2=Right-to-Left
+    public boolean doubleCartEnabled = false;     // v1.1 #8: stack 2 TNT minecarts
 
     // --- Auto-Totem ---
     public boolean autoTotemEnabled = true;
@@ -65,6 +68,7 @@ public class RudyConfig {
     public int cartSightBlockedColor = 0; // 0=Red, 1=Magenta, 2=Orange
     public int cartSightFireColor = 0;    // 0=Orange, 1=Gold, 2=Pink
     public boolean cartSightShowGuard = true;
+    public boolean cartSightImpactDot = true; // v1.1 #3: predicted bolt hit marker
 
     // --- X-Loader & Kit (original names preserved!) ---
     public boolean xLoaderEnabled = true;
@@ -88,6 +92,7 @@ public class RudyConfig {
     public boolean reticleEnabled = true;
     public boolean reticleBowBar = true;
     public boolean reticleAngleTag = false;
+    public boolean reticleClearIndicator = true; // v1.1 #3: live clear/blocked dot
     public boolean slotLockEnabled = true;
     public boolean lockCarts = true;
     public boolean lockFlameBow = true;
@@ -137,6 +142,7 @@ public class RudyConfig {
         autoReloadDelayTicks = Math.max(1, Math.min(20, autoReloadDelayTicks));
         blastGuardMinDistance = Math.max(1.0, Math.min(4.0, Math.round(blastGuardMinDistance * 10.0) / 10.0));
         instaCartPowerTicks = Math.max(3, Math.min(10, instaCartPowerTicks));
+        guardBlockPriority = Math.floorMod(guardBlockPriority, 3);
 
         cartSightLineWidth = Math.max(1.0f, Math.min(6.0f, Math.round(cartSightLineWidth * 2.0f) / 2.0f));
         cartSightFillOpacity = Math.max(0.05f, Math.min(0.80f, Math.round(cartSightFillOpacity * 20.0f) / 20.0f));
@@ -170,6 +176,7 @@ public class RudyConfig {
         cartSightShowFire = true;
         cartSightShowArc = true;
         cartSightShowSafeRing = true;
+        cartSightImpactDot = true;
         hudEnabled = true;
         hudHorizontal = true;
         hudAnchor = 0;
@@ -193,6 +200,7 @@ public class RudyConfig {
         cartSightShowFire = true;
         cartSightShowArc = true;
         cartSightShowSafeRing = false;
+        cartSightImpactDot = true;
         hudEnabled = true;
         hudHorizontal = true;
         hudAnchor = 0;
@@ -209,6 +217,7 @@ public class RudyConfig {
         cartSightShowFill = false;
         cartSightShowArc = false;
         cartSightShowSafeRing = false;
+        cartSightImpactDot = false;
         hudEnabled = true;
         hudHorizontal = true;
         hudShowBackground = false;
@@ -298,6 +307,14 @@ public class RudyConfig {
             case 1 -> "Gold";
             case 2 -> "Pink";
             default -> "Orange";
+        };
+    }
+
+    public static String guardPriorityName(int idx) {
+        return switch (Math.floorMod(idx, 3)) {
+            case 1 -> "Cheapest";
+            case 2 -> "Right-to-Left";
+            default -> "Tanky First";
         };
     }
 }
