@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudyblastcalc",
+  "version": "${version}",
+  "name": "Rudy's Blast Predictor",
+  "description": "Live YOU vs FOE vanilla-accurate blast damage predictor, enemy foot-ring pop radar, and cart-boost escape vector.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudyblastcalc.BlastCalcClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
