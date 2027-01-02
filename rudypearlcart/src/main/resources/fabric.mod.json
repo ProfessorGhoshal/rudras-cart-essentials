@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudypearlcart",
+  "version": "1.0.0",
+  "name": "Rudy's Pearl-Cart & Flank",
+  "description": "Live Ender Pearl landing predictor, shield blind-spot radar, and ping-safe Pearl-Flank stacked cart combo.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudypearlcart.PearlCartClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
