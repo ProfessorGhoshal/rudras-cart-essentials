@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudycartsnipe",
+  "version": "${version}",
+  "name": "Rudy's Cart Snipe",
+  "description": "Enemy TNT minecart radar with pulsing magenta wireframe and unbound Snap-Snipe keybind.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudycartsnipe.CartSnipeClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
