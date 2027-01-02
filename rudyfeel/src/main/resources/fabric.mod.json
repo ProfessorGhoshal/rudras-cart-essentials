@@ -3,10 +3,11 @@
   "id": "rudyfeel",
   "version": "1.0.0",
   "name": "Rudy's Feel & Comfort",
-  "description": "Optional crisp sequence-complete feedback tick/flash and chain-blast damage-tilt dampener.",
+  "description": "Optional crisp sequence-complete feedback tick/flash, chain-blast damage-tilt dampener, Clean-Pop/Low-Smoke vision Mixin, and enemy totem-pop listener.",
   "authors": ["Rudra"],
   "license": "MIT",
   "environment": "client",
   "entrypoints": { "client": ["com.rudra.rudyfeel.FeelClient"] },
+  "mixins": ["rudyfeel.mixins.json"],
   "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
 }
