@@ -17,6 +17,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 /**
  * Client-side vanilla TNT minecart explosion exposure & damage estimator,
@@ -24,7 +25,7 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class BlastMathUtils {
 
-    private static final float CART_DIAMETER = 8.0f; // base explosion radius = 4.0 -> diameter = 8.0
+    private static final float CART_DIAMETER = 8.0f;
     private static final EquipmentSlot[] ARMOR_SLOTS = {
             EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
     };
@@ -53,6 +54,7 @@ public final class BlastMathUtils {
         double offZ = (1.0 - Math.floor(1.0 / stepZ) * stepZ) / 2.0;
 
         AABB guardBox = (virtualGuardBlock != null) ? new AABB(virtualGuardBlock) : null;
+        CollisionContext emptyCtx = CollisionContext.empty();
         int clear = 0;
         int total = 0;
 
@@ -73,7 +75,7 @@ public final class BlastMathUtils {
                             explosionPos,
                             ClipContext.Block.COLLIDER,
                             ClipContext.Fluid.NONE,
-                            null
+                            emptyCtx
                     ));
                     if (hit.getType() == HitResult.Type.MISS) {
                         clear++;
@@ -115,7 +117,6 @@ public final class BlastMathUtils {
         double afterArmor = raw * (1.0 - reduction / 25.0);
         double afterProt = afterArmor * (1.0 - Math.min(20, epf) / 25.0);
 
-        // Approximate per-stack scaling (conservative)
         int stacks = Math.max(1, stackCount);
         return (float) (afterProt * (1.0 + (stacks - 1) * 0.75));
     }
