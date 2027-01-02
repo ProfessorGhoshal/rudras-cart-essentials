@@ -1,0 +1,9 @@
+version = '1.0.0'
+
+base {
+    archivesName = 'rudycartsnipe'
+}
+
+dependencies {
+    implementation project(':rudylib')
+}
