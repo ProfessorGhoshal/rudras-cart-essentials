@@ -1,4 +1,3 @@
-
 name: Build Rudra's Cart Essentials
 
 on:
@@ -48,4 +47,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rudras-cart-essentials-bundle
-          path: build/bundle/rudras-cart-essentials-1.0.0.jar
+          path: build/bundle/rudras-cart-essentials-1.2.0.jar
