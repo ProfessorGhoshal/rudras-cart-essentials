@@ -3,10 +3,13 @@ package com.rudra.instacart;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.rudra.rudylib.GuardBlockUtils;
 import com.rudra.rudylib.InventoryUtils;
+import com.rudra.rudylib.OwnedCartTracker;
 import com.rudra.rudylib.RudyConfig;
 import com.rudra.rudylib.RudyEvents;
 import com.rudra.rudylib.RudyLibClient;
 import com.rudra.rudylib.TargetingUtils;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -64,6 +67,7 @@ public class InstaCartClient implements ClientModInitializer {
     private int cartsToPlace = 1;
     private int cartsPlaced = 0;
     private boolean holdingUseKey = false;
+    private final List<Integer> usedCartSlots = new ArrayList<>();
 
     @Override
     public void onInitializeClient() {
@@ -181,7 +185,11 @@ public class InstaCartClient implements ClientModInitializer {
                             InteractionHand.MAIN_HAND,
                             new BlockHitResult(railTarget, Direction.UP, railPos, false)
                     );
+                    OwnedCartTracker.recordOwnCart(railPos);
                     RudyEvents.fireCartPlaced("instacart");
+                    if (!usedCartSlots.contains(activeCartSlot)) {
+                        usedCartSlots.add(activeCartSlot);
+                    }
                     cartsPlaced++;
 
                     if (cartsPlaced < cartsToPlace) {
@@ -214,14 +222,25 @@ public class InstaCartClient implements ClientModInitializer {
                 }
 
                 Inventory inv = player.getInventory();
-                int targetHotbarSlot = (cartSlot >= 0 && cartSlot < 9 && inv.getItem(cartSlot).isEmpty())
-                        ? cartSlot
-                        : InventoryUtils.findEmptyHotbarSlot(inv);
+                int targetHotbarSlot = -1;
+                while (!usedCartSlots.isEmpty()) {
+                    int s = usedCartSlots.remove(0);
+                    if (s >= 0 && s < 9 && inv.getItem(s).isEmpty()) {
+                        targetHotbarSlot = s;
+                        break;
+                    }
+                }
+                if (targetHotbarSlot == -1 && usedCartSlots.isEmpty()) {
+                    targetHotbarSlot = InventoryUtils.findEmptyHotbarSlot(inv);
+                }
 
                 if (targetHotbarSlot != -1) {
                     int backpackCartSlot = InventoryUtils.findBackpackSlot(inv, stack -> stack.is(Items.TNT_MINECART));
                     if (backpackCartSlot != -1) {
                         InventoryUtils.swapToHotbar(player, gameMode, backpackCartSlot, targetHotbarSlot);
+                        if (!usedCartSlots.isEmpty()) {
+                            return; // Refill next used slot on next tick (1 swap/tick)
+                        }
                     }
                 }
                 reset(mc);
@@ -248,11 +267,11 @@ public class InstaCartClient implements ClientModInitializer {
             return;
         }
 
-        guardSlot = RudyConfig.INSTANCE.guardBlockEnabled
-                ? GuardBlockUtils.findGuardBlockSlot(inv)
-                : -1;
+        RudyConfig cfg = RudyConfig.INSTANCE;
+        guardSlot = cfg.guardBlockEnabled ? GuardBlockUtils.findGuardBlockSlot(inv) : -1;
+        cartsToPlace = Math.max(1, Math.min(4, cfg.cartStackCount));
 
-        ShotPlan plan = findBestShotPlan(player, level, guardSlot != -1);
+        ShotPlan plan = findBestShotPlan(player, level, guardSlot != -1, cartsToPlace);
         if (plan == null) {
             return;
         }
@@ -261,16 +280,23 @@ public class InstaCartClient implements ClientModInitializer {
             RudyEvents.fireBlastBlocked();
             return;
         }
+        if (cfg.blastGuardEnabled && cfg.stackBlastBuffer && cartsToPlace >= 2) {
+            double minD = cfg.effectiveBlastGuardDist();
+            if (player.position().distanceToSqr(Vec3.atBottomCenterOf(plan.railPos())) < minD * minD) {
+                RudyEvents.fireBlastBlocked();
+                return;
+            }
+        }
 
         this.activePlan = plan;
-        this.cartsToPlace = RudyConfig.INSTANCE.doubleCartEnabled ? 2 : 1;
         this.cartsPlaced = 0;
+        this.usedCartSlots.clear();
         this.currentStep = (plan.guardPos() != null && guardSlot != -1)
                 ? Step.PLACE_GUARD_BLOCK
                 : Step.START_DRAW;
     }
 
-    private ShotPlan findBestShotPlan(LocalPlayer player, ClientLevel level, boolean allowGuardBlock) {
+    private ShotPlan findBestShotPlan(LocalPlayer player, ClientLevel level, boolean allowGuardBlock, int stackCount) {
         double wrappedYaw = Mth.wrapDegrees(player.getYRot());
         int octant = Math.floorMod(Math.round(wrappedYaw / 45.0f), 8);
         int dx = OCTANT_DX[octant];
@@ -285,6 +311,9 @@ public class InstaCartClient implements ClientModInitializer {
         int desiredDy = getDesiredDy(player, level, base, eyePos, maxReach, isDiagonal);
         int[] dyOrder = buildDyOrder(desiredDy);
         int[] railSteps = isDiagonal ? new int[]{2, 1} : new int[]{2, 3};
+
+        // Insta-Cart Arrow Sync: give extra flight ticks so every stacked cart spawns before detonation
+        int minFlightTick = 2 + stackCount;
 
         for (int dy : dyOrder) {
             for (int railStep : railSteps) {
@@ -305,12 +334,12 @@ public class InstaCartClient implements ClientModInitializer {
                         ? GuardBlockUtils.findInstaGuardBlockPos(player, level, candidateRail)
                         : null;
 
-                ShotPlan solved = solveBallistics(player, level, eyePos, candidateRail, guardPos);
+                ShotPlan solved = solveBallistics(player, level, eyePos, candidateRail, guardPos, minFlightTick);
                 if (solved != null) {
                     return solved;
                 }
                 if (guardPos != null) {
-                    solved = solveBallistics(player, level, eyePos, candidateRail, null);
+                    solved = solveBallistics(player, level, eyePos, candidateRail, null, minFlightTick);
                     if (solved != null) {
                         return solved;
                     }
@@ -325,7 +354,8 @@ public class InstaCartClient implements ClientModInitializer {
             ClientLevel level,
             Vec3 eyePos,
             BlockPos railPos,
-            BlockPos guardPos
+            BlockPos guardPos,
+            int minFlightTick
     ) {
         Vec3 spawn = new Vec3(eyePos.x, eyePos.y - 0.1, eyePos.z);
         Vec3 center = Vec3.atBottomCenterOf(railPos);
@@ -384,7 +414,7 @@ public class InstaCartClient implements ClientModInitializer {
                         break;
                     }
 
-                    if (tick >= 3 && h >= hitMinH && h <= hitMaxH && y >= cartMinY && y <= cartMaxY) {
+                    if (tick >= minFlightTick && h >= hitMinH && h <= hitMaxH && y >= cartMinY && y <= cartMaxY) {
                         if (tick < bestFlight) {
                             bestFlight = tick;
                             bestForTicks = new ShotPlan(railPos, guardPos, yaw, (float) pitchDeg, drawTicks);
@@ -485,5 +515,6 @@ public class InstaCartClient implements ClientModInitializer {
         guardSlot = -1;
         cartsToPlace = 1;
         cartsPlaced = 0;
+        usedCartSlots.clear();
     }
 }
