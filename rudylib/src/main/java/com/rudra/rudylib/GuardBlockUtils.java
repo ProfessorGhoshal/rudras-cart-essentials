@@ -32,11 +32,14 @@ public final class GuardBlockUtils {
     private GuardBlockUtils() {}
 
     /**
-     * Picks a hotbar Guard Block slot according to RudyConfig.INSTANCE.guardBlockPriority:
-     * 0 = Tanky First (highest blast resistance), 1 = Cheapest First, 2 = Right-to-Left.
+     * Picks a hotbar Guard Block slot according to RudyConfig.INSTANCE.guardBlockPriority
+     * (automatically upgrading to Tanky First when stackAutoTanky is on and stack >= 2).
      */
     public static int findGuardBlockSlot(Inventory inv) {
-        int mode = Math.floorMod(RudyConfig.INSTANCE.guardBlockPriority, 3);
+        RudyConfig cfg = RudyConfig.INSTANCE;
+        int mode = (cfg.stackAutoTanky && cfg.cartStackCount >= 2)
+                ? 0
+                : Math.floorMod(cfg.guardBlockPriority, 3);
 
         if (mode == 2) {
             for (int i = 8; i >= 0; i--) {
@@ -69,6 +72,22 @@ public final class GuardBlockUtils {
         return bestSlot;
     }
 
+    public static int countHotbarCarts(Inventory inv, net.minecraft.world.item.Item cartItem) {
+        int count = 0;
+        for (int i = 0; i < 9; i++) {
+            ItemStack stack = inv.getItem(i);
+            if (stack.is(cartItem)) {
+                count += stack.getCount();
+            }
+        }
+        return count;
+    }
+
+    public static boolean isWetRailPos(ClientLevel level, BlockPos railPos) {
+        if (level == null || railPos == null) return false;
+        return !level.getFluidState(railPos).isEmpty();
+    }
+
     public static float getBlockBlastResistance(ItemStack stack) {
         if (stack.isEmpty() || !(stack.getItem() instanceof BlockItem blockItem)) {
             return 0.0f;
@@ -76,10 +95,6 @@ public final class GuardBlockUtils {
         return blockItem.getBlock().getExplosionResistance();
     }
 
-    /**
-     * True when the block has weak blast resistance (e.g. dirt, wool, wood planks, glass),
-     * so Cart Sight can color the shield amber instead of lime.
-     */
     public static boolean isFragileGuardBlock(ItemStack stack) {
         return getBlockBlastResistance(stack) < 4.0f;
     }
@@ -103,10 +118,6 @@ public final class GuardBlockUtils {
                 && state.isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
     }
 
-    /**
-     * Resolves the xbowcart placement plan with Guard Block support for BOTH
-     * cardinal and ordinal (diagonal) directions, plus optional -1/+1/+2 slopes.
-     */
     public static XbowPlanResult resolveXbowPlan(
             LocalPlayer player,
             ClientLevel level,
@@ -137,7 +148,6 @@ public final class GuardBlockUtils {
         int stepZ = Integer.signum(firePos.getZ() - base.getZ());
         int[] yCandidates = getGuardYCandidates(base.getY(), dy);
 
-        // Diagonal (ordinal) shot: try pushing out to step 3 so guard fits at step 1
         if (stepX != 0 && stepZ != 0) {
             if (firePos.equals(base.offset(stepX, dy, stepZ))
                     && railPos.equals(base.offset(stepX * 2, dy, stepZ * 2))) {
@@ -161,7 +171,6 @@ public final class GuardBlockUtils {
             return new XbowPlanResult(railPos, firePos, cartAim, null, null, baseImpact);
         }
 
-        // Cardinal shot: try preferred guard Y candidate(s) with verified bolt clearance
         if (stepX != 0 || stepZ != 0) {
             for (int gy : yCandidates) {
                 BlockPos guardPos = new BlockPos(base.getX() + stepX, gy, base.getZ() + stepZ);
@@ -240,10 +249,6 @@ public final class GuardBlockUtils {
         };
     }
 
-    /**
-     * Returns the nearest point on the top face of pos.below() (clamped inward
-     * by 0.1 so clicks always land squarely on the intended block face).
-     */
     public static Vec3 getReachableTopFacePoint(LocalPlayer player, BlockPos pos) {
         Vec3 eye = player.getEyePosition();
         double x = Math.max(pos.getX() + 0.1, Math.min(pos.getX() + 0.9, eye.x));
@@ -282,9 +287,6 @@ public final class GuardBlockUtils {
         return new AABB(blockPos).clip(start, end).isPresent();
     }
 
-    /**
-     * Backwards-compatible helper returning just the eye-relative look target.
-     */
     public static Vec3 findClearXbowLookTarget(
             LocalPlayer player,
             BlockPos railPos,
@@ -295,10 +297,6 @@ public final class GuardBlockUtils {
         return (shot != null) ? shot.lookTarget() : null;
     }
 
-    /**
-     * Simulates a real crossbow bolt spawning at (eyeY - 0.1) at 3.15 blocks/tick.
-     * Returns both the look target and predicted cart impact point.
-     */
     public static XbowShot findClearXbowShot(
             LocalPlayer player,
             BlockPos railPos,
