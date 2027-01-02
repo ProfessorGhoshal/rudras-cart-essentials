@@ -28,9 +28,12 @@ public class RudyConfig {
     public boolean instaCartEnabled = true;
     public int instaCartPowerTicks = 3;
     public boolean guardBlockEnabled = true;
-    public boolean guardBlockSlopeEnabled = true; // v1.1 #1: -1/+1/+2 slopes
-    public int guardBlockPriority = 0;            // v1.1 #2: 0=Tanky, 1=Cheapest, 2=Right-to-Left
-    public boolean doubleCartEnabled = false;     // v1.1 #8: stack 2 TNT minecarts
+    public boolean guardBlockSlopeEnabled = true;
+    public int guardBlockPriority = 0;       // 0=Tanky First, 1=Cheapest, 2=Right-to-Left
+    public boolean doubleCartEnabled = false; // legacy mirror of cartStackCount >= 2
+    public int cartStackCount = 1;            // v1.2: 1..4 stacked TNT minecarts
+    public boolean stackBlastBuffer = true;   // v1.2: +0.5m blast guard on 2x+ stacks
+    public boolean stackAutoTanky = true;     // v1.2: auto Tanky First block on 2x+ stacks
 
     // --- Auto-Totem ---
     public boolean autoTotemEnabled = true;
@@ -68,7 +71,8 @@ public class RudyConfig {
     public int cartSightBlockedColor = 0; // 0=Red, 1=Magenta, 2=Orange
     public int cartSightFireColor = 0;    // 0=Orange, 1=Gold, 2=Pink
     public boolean cartSightShowGuard = true;
-    public boolean cartSightImpactDot = true; // v1.1 #3: predicted bolt hit marker
+    public boolean cartSightImpactDot = true;
+    public boolean wetCartAlertEnabled = true; // v1.2 #11
 
     // --- X-Loader & Kit (original names preserved!) ---
     public boolean xLoaderEnabled = true;
@@ -92,7 +96,7 @@ public class RudyConfig {
     public boolean reticleEnabled = true;
     public boolean reticleBowBar = true;
     public boolean reticleAngleTag = false;
-    public boolean reticleClearIndicator = true; // v1.1 #3: live clear/blocked dot
+    public boolean reticleClearIndicator = true;
     public boolean slotLockEnabled = true;
     public boolean lockCarts = true;
     public boolean lockFlameBow = true;
@@ -105,6 +109,17 @@ public class RudyConfig {
     public boolean feelTickEnabled = false;
     public boolean feelFlashEnabled = false;
     public boolean feelCalmEnabled = false;
+    public boolean cleanPopEnabled = false; // v1.2 #10
+    public boolean lowSmokeEnabled = false; // v1.2 #10
+
+    // --- v1.2 Combat Tech Modules ---
+    public boolean blastCalcEnabled = true;  // v1.2 #1
+    public boolean cartSnipeEnabled = true;  // v1.2 #3
+    public boolean reverseCartEnabled = true;// v1.2 #4
+    public boolean webCartEnabled = true;    // v1.2 #5
+    public boolean pearlCartEnabled = true;  // v1.2 #6
+    public boolean pearlFlankEnabled = true; // v1.2 #8
+    public boolean popCounterEnabled = true; // v1.2 #9
 
     public static RudyConfig get() {
         return INSTANCE;
@@ -120,6 +135,9 @@ public class RudyConfig {
             String json = Files.readString(CONFIG_PATH);
             RudyConfig loaded = GSON.fromJson(json, RudyConfig.class);
             INSTANCE = (loaded != null) ? loaded : new RudyConfig();
+            if (INSTANCE.cartStackCount <= 1 && INSTANCE.doubleCartEnabled) {
+                INSTANCE.cartStackCount = 2;
+            }
         } catch (Exception ignored) {
             INSTANCE = new RudyConfig();
         }
@@ -143,6 +161,8 @@ public class RudyConfig {
         blastGuardMinDistance = Math.max(1.0, Math.min(4.0, Math.round(blastGuardMinDistance * 10.0) / 10.0));
         instaCartPowerTicks = Math.max(3, Math.min(10, instaCartPowerTicks));
         guardBlockPriority = Math.floorMod(guardBlockPriority, 3);
+        cartStackCount = Math.max(1, Math.min(4, cartStackCount));
+        doubleCartEnabled = cartStackCount >= 2;
 
         cartSightLineWidth = Math.max(1.0f, Math.min(6.0f, Math.round(cartSightLineWidth * 2.0f) / 2.0f));
         cartSightFillOpacity = Math.max(0.05f, Math.min(0.80f, Math.round(cartSightFillOpacity * 20.0f) / 20.0f));
@@ -163,6 +183,10 @@ public class RudyConfig {
         alertCooldownSec = Math.max(2, Math.min(30, alertCooldownSec));
     }
 
+    public double effectiveBlastGuardDist() {
+        return blastGuardMinDistance + ((stackBlastBuffer && cartStackCount >= 2) ? 0.5 : 0.0);
+    }
+
     public void applyPresetPractice() {
         autoTotemEnabled = true;
         autoTotemDelayTicks = 15;
@@ -177,6 +201,8 @@ public class RudyConfig {
         cartSightShowArc = true;
         cartSightShowSafeRing = true;
         cartSightImpactDot = true;
+        wetCartAlertEnabled = true;
+        blastCalcEnabled = true;
         hudEnabled = true;
         hudHorizontal = true;
         hudAnchor = 0;
@@ -201,6 +227,8 @@ public class RudyConfig {
         cartSightShowArc = true;
         cartSightShowSafeRing = false;
         cartSightImpactDot = true;
+        wetCartAlertEnabled = true;
+        blastCalcEnabled = true;
         hudEnabled = true;
         hudHorizontal = true;
         hudAnchor = 0;
