@@ -102,11 +102,12 @@ public class CartSummaryScreen extends Screen {
         AssistantStore.SaveData all = AssistantStore.getData();
         String card = s != null
                 ? String.format(Locale.ROOT,
-                        "Rudy's Cart Assistant | %s | Carts: %d (X:%d I:%d) | Pace: %.1f/min | Shots: %d | Totems: %d | Blocked: %d | Streak: %d | Best: %.1f/min",
+                        "Rudy's Cart Essentials v1.2 | %s | Carts:%d | Pace:%.1f/m | Saves:%d | Stacks:%d | Pops:%d | Bypass:%d | Streak:%d | Best:%.1f/m",
                         AssistantStore.formatDuration(s.elapsedSeconds),
-                        s.totalCarts(), s.xbowCarts, s.instaCarts,
-                        s.cartsPerMinute(), s.shotsFired, s.totemReloads,
-                        s.blastBlocked, s.bestStreak, all.bestCartsPerMin)
+                        s.totalCarts(), s.cartsPerMinute(),
+                        s.guardBlockSaves, s.stackedCombos,
+                        s.enemyTotemPops, s.shieldBypasses,
+                        s.bestStreak, all.bestCartsPerMin)
                 : "Rudy's Cart Assistant | No sessions recorded yet.";
         this.minecraft.keyboardHandler.setClipboard(card);
     }
@@ -116,7 +117,7 @@ public class CartSummaryScreen extends Screen {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
 
         int cx = this.width / 2;
-        String title = "Rudy's Cart Assistant — Summary";
+        String title = "Rudy's Cart Assistant v1.2 — Summary";
         graphics.text(this.font, title, cx - this.font.width(title) / 2, 8, 0xFFFFFFFF, true);
 
         AssistantStore.SaveData all = AssistantStore.getData();
@@ -144,7 +145,7 @@ public class CartSummaryScreen extends Screen {
         int leftX = cx - colW - 6;
         int rightX = cx + 6;
         int boxTop = 34;
-        int boxH = 90;
+        int boxH = 98;
 
         graphics.fill(leftX, boxTop, leftX + colW, boxTop + boxH, 0x70000000);
         graphics.fill(rightX, boxTop, rightX + colW, boxTop + boxH, 0x70000000);
@@ -156,43 +157,47 @@ public class CartSummaryScreen extends Screen {
             if (prev != null && prev.totalCarts() > 0) {
                 double diff = focus.cartsPerMinute() - prev.cartsPerMinute();
                 if (diff > 0.05) {
-                    paceDelta = String.format(Locale.ROOT, " ↑%.1f", diff);
+                    paceDelta = String.format(Locale.ROOT, " +%.1f", diff);
                     paceColor = 0xFF55FF55;
                 } else if (diff < -0.05) {
-                    paceDelta = String.format(Locale.ROOT, " ↓%.1f", -diff);
+                    paceDelta = String.format(Locale.ROOT, " %.1f", diff);
                     paceColor = 0xFFFF6666;
                 }
             }
-            graphics.text(this.font, "Time: " + AssistantStore.formatDuration(focus.elapsedSeconds), leftX + 6, boxTop + 18, 0xFFFFFFFF, true);
-            graphics.text(this.font, "Carts: " + focus.totalCarts() + " (X:" + focus.xbowCarts + " I:" + focus.instaCarts + ")", leftX + 6, boxTop + 29, 0xFFFFFFFF, true);
-            graphics.text(this.font, String.format(Locale.ROOT, "Pace: %.1f/m", focus.cartsPerMinute()) + paceDelta, leftX + 6, boxTop + 40, paceColor, true);
-            graphics.text(this.font, "Shots: " + focus.shotsFired + "  Totems: " + focus.totemReloads, leftX + 6, boxTop + 51, 0xFFFFFFFF, true);
-            graphics.text(this.font, "Blocked: " + focus.blastBlocked + "  Streak: " + focus.bestStreak, leftX + 6, boxTop + 62, 0xFFFFAA00, true);
-            if (focus.totemRefillSamples > 0) {
-                graphics.text(this.font, String.format(Locale.ROOT, "Avg Totem: %.0ft", focus.avgTotemTicks()), leftX + 6, boxTop + 73, 0xFFCCCCCC, true);
-            }
+            graphics.text(this.font, "Time: " + AssistantStore.formatDuration(focus.elapsedSeconds) + "  Best Strk: " + focus.bestStreak, leftX + 6, boxTop + 17, 0xFFFFFFFF, true);
+            graphics.text(this.font, "Carts: " + focus.totalCarts() + " (X:" + focus.xbowCarts + " I:" + focus.instaCarts + ")", leftX + 6, boxTop + 28, 0xFFFFFFFF, true);
+            graphics.text(this.font, String.format(Locale.ROOT, "Pace: %.1f/m", focus.cartsPerMinute()) + paceDelta, leftX + 6, boxTop + 39, paceColor, true);
+            graphics.text(this.font, "Shots: " + focus.shotsFired + "  Totems: " + focus.totemReloads, leftX + 6, boxTop + 50, 0xFFFFFFFF, true);
+            graphics.text(this.font, "Saves: " + focus.guardBlockSaves + "  Stacks: " + focus.stackedCombos, leftX + 6, boxTop + 61, 0xFF55FF55, true);
+            graphics.text(this.font, "Foe Pops: " + focus.enemyTotemPops + "  Bypass: " + focus.shieldBypasses, leftX + 6, boxTop + 72, 0xFFFF66FF, true);
+            graphics.text(this.font, "Rev:" + focus.reverseCarts + " Web:" + focus.webCarts + " Flk:" + focus.pearlFlanks + " Blk:" + focus.blastBlocked, leftX + 6, boxTop + 83, 0xFFFFAA00, true);
         } else {
             graphics.text(this.font, "No data yet.", leftX + 6, boxTop + 24, 0xFFAAAAAA, true);
             graphics.text(this.font, "Click Start Session.", leftX + 6, boxTop + 36, 0xFFAAAAAA, true);
         }
 
         graphics.text(this.font, "All-Time (" + all.history.size() + " runs)", rightX + 6, boxTop + 5, 0xFFFF8800, true);
-        graphics.text(this.font, "Time: " + AssistantStore.formatDuration(all.allTimeSeconds), rightX + 6, boxTop + 18, 0xFFFFFFFF, true);
-        graphics.text(this.font, "Carts: " + all.allTimeCarts + " (X:" + all.allTimeXbow + " I:" + all.allTimeInsta + ")", rightX + 6, boxTop + 29, 0xFFFFFFFF, true);
-        graphics.text(this.font, String.format(Locale.ROOT, "Best Pace: %.1f/m", all.bestCartsPerMin), rightX + 6, boxTop + 40, 0xFF55FF55, true);
-        graphics.text(this.font, "Shots: " + all.allTimeShots + "  Totems: " + all.allTimeTotems, rightX + 6, boxTop + 51, 0xFFFFFFFF, true);
-        graphics.text(this.font, "Blocked: " + all.allTimeBlastBlocked, rightX + 6, boxTop + 62, 0xFFFF6666, true);
-        graphics.text(this.font, "Best Streak: " + all.bestStreak, rightX + 6, boxTop + 73, 0xFF00E5FF, true);
+        graphics.text(this.font, "Time: " + AssistantStore.formatDuration(all.allTimeSeconds), rightX + 6, boxTop + 17, 0xFFFFFFFF, true);
+        graphics.text(this.font, "Carts: " + all.allTimeCarts + " (X:" + all.allTimeXbow + " I:" + all.allTimeInsta + ")", rightX + 6, boxTop + 28, 0xFFFFFFFF, true);
+        graphics.text(this.font, String.format(Locale.ROOT, "Best Pace: %.1f/m", all.bestCartsPerMin), rightX + 6, boxTop + 39, 0xFF55FF55, true);
+        graphics.text(this.font, "Shots: " + all.allTimeShots + "  Totems: " + all.allTimeTotems, rightX + 6, boxTop + 50, 0xFFFFFFFF, true);
+        graphics.text(this.font, "Saves: " + all.allTimeGuardSaves + "  Stacks: " + all.allTimeStackedCombos, rightX + 6, boxTop + 61, 0xFF55FF55, true);
+        graphics.text(this.font, "Foe Pops: " + all.allTimeEnemyPops + "  Bypass: " + all.allTimeShieldBypasses, rightX + 6, boxTop + 72, 0xFFFF66FF, true);
+        graphics.text(this.font, "Best Streak: " + all.bestStreak + "  Blk: " + all.allTimeBlastBlocked, rightX + 6, boxTop + 83, 0xFF00E5FF, true);
 
         int tipsTop = boxTop + boxH + 6;
         int tipsW = colW * 2 + 12;
-        int tipsH = Math.max(54, this.height - 32 - tipsTop);
+        int tipsH = Math.max(58, this.height - 32 - tipsTop);
+        int radarSize = Math.min(54, Math.max(38, tipsH - 14));
+        int radarX = leftX + tipsW - radarSize - 6;
+        int radarY = tipsTop + Math.max(10, (tipsH - radarSize) / 2);
+
         graphics.fill(leftX, tipsTop, leftX + tipsW, tipsTop + tipsH, 0x70000000);
         graphics.text(this.font, "Tips for Next Session", leftX + 6, tipsTop + 5, 0xFF55FF55, true);
 
         List<String> tips = AssistantStore.generateTips(focus, prev);
         int tipY = tipsTop + 18;
-        int maxTipW = tipsW - 14;
+        int maxTipW = radarX - leftX - 12;
         for (String tip : tips) {
             if (tipY + 10 > tipsTop + tipsH - 4) break;
             String line = "• " + tip;
@@ -203,7 +208,47 @@ public class CartSummaryScreen extends Screen {
                 line += "...";
             }
             graphics.text(this.font, line, leftX + 6, tipY, 0xFFEAEAEA, true);
-            tipY += 12;
+            tipY += 11;
         }
+
+        drawHitRadar(graphics, radarX, radarY, radarSize, focus);
+    }
+
+    private void drawHitRadar(
+            GuiGraphicsExtractor graphics,
+            int rx,
+            int ry,
+            int size,
+            AssistantStore.SessionRecord focus
+    ) {
+        graphics.fill(rx, ry, rx + size, ry + size, 0x90101820);
+        int border = 0x99336677;
+        graphics.fill(rx, ry, rx + size, ry + 1, border);
+        graphics.fill(rx, ry + size - 1, rx + size, ry + size, border);
+        graphics.fill(rx, ry, rx + 1, ry + size, border);
+        graphics.fill(rx + size - 1, ry, rx + size, ry + size, border);
+
+        int mcx = rx + size / 2;
+        int mcy = ry + size / 2;
+        graphics.fill(mcx, ry + 2, mcx + 1, ry + size - 2, 0x33FFFFFF);
+        graphics.fill(rx + 2, mcy, rx + size - 2, mcy + 1, 0x33FFFFFF);
+
+        if (focus != null && focus.hitPoints != null) {
+            int rad = Math.max(4, size / 2 - 4);
+            for (AssistantStore.HitPoint pt : focus.hitPoints) {
+                int px = mcx + Math.round(pt.x * rad);
+                int py = mcy + Math.round(pt.z * rad);
+                int col = switch (pt.kind) {
+                    case 1 -> 0xFFFFAA00; // insta
+                    case 2 -> 0xFFFF44CC; // reverse
+                    case 3, 4 -> 0xFF00F0FF; // web / pearlflank
+                    case 5 -> 0xFFFFFF55; // stacked
+                    default -> 0xFF55FF55; // xbow
+                };
+                graphics.fill(px - 1, py - 1, px + 2, py + 2, col);
+            }
+        }
+
+        graphics.fill(mcx - 1, mcy - 1, mcx + 2, mcy + 2, 0xFFFFFFFF);
     }
 }
