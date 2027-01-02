@@ -27,11 +27,28 @@ public class CartAssistantClient implements ClientModInitializer {
                 RudyLibClient.ESSENTIALS_CATEGORY
         ));
 
-        RudyEvents.onTypedCartPlaced(AssistantStore::recordCartPlaced);
+        RudyEvents.onTypedCartPlaced(mode -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player != null) {
+                double rad = Math.toRadians(mc.player.getYRot());
+                float dist = "reverse".equalsIgnoreCase(mode) ? 0.72f
+                        : ("pearlflank".equalsIgnoreCase(mode) ? 0.85f
+                        : ("webcart".equalsIgnoreCase(mode) ? 0.58f : 0.45f));
+                float rx = (float) (-Math.sin(rad) * dist);
+                float rz = (float) (Math.cos(rad) * dist);
+                AssistantStore.recordCartPlacedAt(mode, rx, rz);
+            } else {
+                AssistantStore.recordCartPlaced(mode);
+            }
+        });
         RudyEvents.onShotFired(AssistantStore::recordShotFired);
         RudyEvents.onTotemReloaded(AssistantStore::recordTotemReloaded);
         RudyEvents.onTotemRefillTime(AssistantStore::recordTotemRefillTicks);
         RudyEvents.onBlastBlocked(AssistantStore::recordBlastBlocked);
+        RudyEvents.onGuardBlockPlaced(AssistantStore::recordGuardBlockSaved);
+        RudyEvents.onStackedCombo(AssistantStore::recordStackedCombo);
+        RudyEvents.onEnemyTotemPop(AssistantStore::recordEnemyTotemPop);
+        RudyEvents.onShieldBypass(AssistantStore::recordShieldBypass);
 
         RudyAssistantBridge.register(
                 AssistantStore::startSession,
