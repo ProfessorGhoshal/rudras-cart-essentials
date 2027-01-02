@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudywebcart",
+  "version": "1.0.0",
+  "name": "Rudy's Web-Cart",
+  "description": "Locks down a close-range opponent with a cobweb and chains straight into a Guard-Blocked stacked TNT minecart.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudywebcart.WebCartClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
