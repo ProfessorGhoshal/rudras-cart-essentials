@@ -25,6 +25,7 @@ public class RudyCartConfigScreen extends Screen {
         SIGHT("Sight"),
         QUICK("Quick"),
         HUD("HUD"),
+        TECH("Tech"),
         EXTRA("Extra"),
         ASSIST("Assist"),
         GUIDE("Guide");
@@ -57,7 +58,7 @@ public class RudyCartConfigScreen extends Screen {
         for (int i = 0; i < tabs.length; i++) {
             Tab tab = tabs[i];
             Button b = Button.builder(
-                    Component.literal(tab == currentTab ? "[" + tab.label + "]" : tab.label),
+                    Component.literal(tab.label),
                     btn -> {
                         currentTab = tab;
                         this.rebuildWidgets();
@@ -103,7 +104,10 @@ public class RudyCartConfigScreen extends Screen {
                 addCycle(leftX, y0 + rowStep * 6, colW,
                         "Pick: " + RudyConfig.guardPriorityName(cfg.guardBlockPriority),
                         () -> cfg.guardBlockPriority++);
-                addToggle(rightX, y0 + rowStep * 6, colW, "Double-Cart", () -> cfg.doubleCartEnabled, v -> cfg.doubleCartEnabled = v);
+                addStepper(rightX, y0 + rowStep * 6, colW,
+                        "Stack: " + cfg.cartStackCount + "x",
+                        () -> cfg.cartStackCount = Math.max(1, cfg.cartStackCount - 1),
+                        () -> cfg.cartStackCount = Math.min(4, cfg.cartStackCount + 1));
             }
             case SIGHT -> {
                 addToggle(leftX, y0, colW, "Cart Sight", () -> cfg.cartSightEnabled, v -> cfg.cartSightEnabled = v);
@@ -175,6 +179,20 @@ public class RudyCartConfigScreen extends Screen {
                 this.addRenderableWidget(Button.builder(Component.literal("Reset Counter"),
                         btn -> RudyHudBridge.triggerStatsReset())
                         .bounds(rightX, y0 + rowStep * 5, colW, 20).build());
+            }
+            case TECH -> {
+                addToggle(leftX, y0, colW, "Stack Buffer", () -> cfg.stackBlastBuffer, v -> cfg.stackBlastBuffer = v);
+                addToggle(rightX, y0, colW, "Auto Tanky", () -> cfg.stackAutoTanky, v -> cfg.stackAutoTanky = v);
+                addToggle(leftX, y0 + rowStep, colW, "Wet Rail Alert", () -> cfg.wetCartAlertEnabled, v -> cfg.wetCartAlertEnabled = v);
+                addToggle(rightX, y0 + rowStep, colW, "Blast Calc", () -> cfg.blastCalcEnabled, v -> cfg.blastCalcEnabled = v);
+                addToggle(leftX, y0 + rowStep * 2, colW, "Cart Snipe", () -> cfg.cartSnipeEnabled, v -> cfg.cartSnipeEnabled = v);
+                addToggle(rightX, y0 + rowStep * 2, colW, "Pop Counter", () -> cfg.popCounterEnabled, v -> cfg.popCounterEnabled = v);
+                addToggle(leftX, y0 + rowStep * 3, colW, "Reverse-Cart", () -> cfg.reverseCartEnabled, v -> cfg.reverseCartEnabled = v);
+                addToggle(rightX, y0 + rowStep * 3, colW, "Web-Cart", () -> cfg.webCartEnabled, v -> cfg.webCartEnabled = v);
+                addToggle(leftX, y0 + rowStep * 4, colW, "Pearl Radar", () -> cfg.pearlCartEnabled, v -> cfg.pearlCartEnabled = v);
+                addToggle(rightX, y0 + rowStep * 4, colW, "Pearl-Flank", () -> cfg.pearlFlankEnabled, v -> cfg.pearlFlankEnabled = v);
+                addToggle(leftX, y0 + rowStep * 5, colW, "Clean-Pop", () -> cfg.cleanPopEnabled, v -> cfg.cleanPopEnabled = v);
+                addToggle(rightX, y0 + rowStep * 5, colW, "Low-Smoke", () -> cfg.lowSmokeEnabled, v -> cfg.lowSmokeEnabled = v);
             }
             case EXTRA -> {
                 addCycle(leftX, y0, colW, "Theme: " + RudyConfig.themeName(cfg.suiteTheme),
@@ -289,7 +307,7 @@ public class RudyCartConfigScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta) {
         super.extractRenderState(graphics, mouseX, mouseY, delta);
-        String title = "Rudy's Cart Config  (v1.1.0-beta.1)";
+        String title = "Rudy's Cart Config  (v1.2.0)";
         graphics.text(this.font, title, (this.width - this.font.width(title)) / 2, 8, 0xFFFFFFFF, true);
 
         if (currentTab == Tab.ASSIST) {
@@ -308,7 +326,7 @@ public class RudyCartConfigScreen extends Screen {
         }
 
         int cx = this.width / 2;
-        String header = "Keybinds: " + boundCount + "/" + keys.size() + " bound  ·  All 18 modules active";
+        String header = "Keybinds: " + boundCount + "/" + keys.size() + " bound  ·  All 24 modules active";
         graphics.text(this.font, header, cx - this.font.width(header) / 2, 48, 0xFF00E5FF, true);
 
         int colW = Math.min(206, (this.width - 32) / 2);
@@ -346,7 +364,7 @@ public class RudyCartConfigScreen extends Screen {
         }
 
         String footer = "Page " + (page + 1) + "/" + totalPages
-                + "  ·  Lime Guard = strong block, Amber = fragile (dirt/wood)";
+                + "  ·  Lime=Strong Guard, Amber=Fragile, Cyan=Blind-Spot";
         graphics.text(this.font, footer, cx - this.font.width(footer) / 2, this.height - 86, 0xFFAAAAAA, true);
     }
 
@@ -443,7 +461,7 @@ public class RudyCartConfigScreen extends Screen {
                 cfg.guardBlockEnabled = true;
                 cfg.guardBlockSlopeEnabled = true;
                 cfg.guardBlockPriority = 0;
-                cfg.doubleCartEnabled = false;
+                cfg.cartStackCount = 1;
             }
             case SIGHT -> {
                 cfg.cartSightEnabled = true;
@@ -484,6 +502,20 @@ public class RudyCartConfigScreen extends Screen {
                 cfg.hudOffsetY = 4;
                 cfg.statsEnabled = true;
                 cfg.statsShowPace = true;
+            }
+            case TECH -> {
+                cfg.stackBlastBuffer = true;
+                cfg.stackAutoTanky = true;
+                cfg.wetCartAlertEnabled = true;
+                cfg.blastCalcEnabled = true;
+                cfg.cartSnipeEnabled = true;
+                cfg.popCounterEnabled = true;
+                cfg.reverseCartEnabled = true;
+                cfg.webCartEnabled = true;
+                cfg.pearlCartEnabled = true;
+                cfg.pearlFlankEnabled = true;
+                cfg.cleanPopEnabled = true;
+                cfg.lowSmokeEnabled = true;
             }
             case EXTRA -> {
                 cfg.suiteTheme = 0;
