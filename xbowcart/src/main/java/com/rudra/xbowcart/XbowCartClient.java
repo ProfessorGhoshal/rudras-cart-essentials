@@ -3,10 +3,13 @@ package com.rudra.xbowcart;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.rudra.rudylib.GuardBlockUtils;
 import com.rudra.rudylib.InventoryUtils;
+import com.rudra.rudylib.OwnedCartTracker;
 import com.rudra.rudylib.RudyConfig;
 import com.rudra.rudylib.RudyEvents;
 import com.rudra.rudylib.RudyLibClient;
 import com.rudra.rudylib.TargetingUtils;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
@@ -56,6 +59,7 @@ public class XbowCartClient implements ClientModInitializer {
     private int cartsToPlace = 1;
     private int cartsPlaced = 0;
     private int reloadWaitTicks = 0;
+    private final List<Integer> usedCartSlots = new ArrayList<>();
 
     @Override
     public void onInitializeClient() {
@@ -143,10 +147,13 @@ public class XbowCartClient implements ClientModInitializer {
                         InteractionHand.MAIN_HAND,
                         new BlockHitResult(railTarget, Direction.UP, railPos, false)
                 );
+                OwnedCartTracker.recordOwnCart(railPos);
                 RudyEvents.fireCartPlaced("xbow");
+                if (!usedCartSlots.contains(activeCartSlot)) {
+                    usedCartSlots.add(activeCartSlot);
+                }
                 cartsPlaced++;
 
-                // Double-Cart Mode: if another cart is available in hotbar, place a 2nd on the same rail
                 if (cartsPlaced < cartsToPlace) {
                     int nextCartSlot = (cartSlot >= 0 && cartSlot < 9 && inv.getItem(cartSlot).is(Items.TNT_MINECART))
                             ? cartSlot
@@ -226,14 +233,25 @@ public class XbowCartClient implements ClientModInitializer {
                 }
 
                 Inventory inv = player.getInventory();
-                int targetHotbarSlot = (cartSlot >= 0 && cartSlot < 9 && inv.getItem(cartSlot).isEmpty())
-                        ? cartSlot
-                        : InventoryUtils.findEmptyHotbarSlot(inv);
+                int targetHotbarSlot = -1;
+                while (!usedCartSlots.isEmpty()) {
+                    int s = usedCartSlots.remove(0);
+                    if (s >= 0 && s < 9 && inv.getItem(s).isEmpty()) {
+                        targetHotbarSlot = s;
+                        break;
+                    }
+                }
+                if (targetHotbarSlot == -1 && usedCartSlots.isEmpty()) {
+                    targetHotbarSlot = InventoryUtils.findEmptyHotbarSlot(inv);
+                }
 
                 if (targetHotbarSlot != -1) {
                     int backpackCartSlot = InventoryUtils.findBackpackSlot(inv, stack -> stack.is(Items.TNT_MINECART));
                     if (backpackCartSlot != -1) {
                         InventoryUtils.swapToHotbar(player, gameMode, backpackCartSlot, targetHotbarSlot);
+                        if (!usedCartSlots.isEmpty()) {
+                            return; // Refill next used slot on next tick (1 swap/tick)
+                        }
                     }
                 }
                 reset();
@@ -260,8 +278,9 @@ public class XbowCartClient implements ClientModInitializer {
             return;
         }
 
+        RudyConfig cfg = RudyConfig.INSTANCE;
         GuardBlockUtils.XbowPlanResult resolved = GuardBlockUtils.resolveXbowPlan(
-                player, level, basePlan, RudyConfig.INSTANCE.guardBlockEnabled);
+                player, level, basePlan, cfg.guardBlockEnabled);
         if (resolved == null) {
             return;
         }
@@ -270,6 +289,13 @@ public class XbowCartClient implements ClientModInitializer {
             RudyEvents.fireBlastBlocked();
             return;
         }
+        if (cfg.blastGuardEnabled && cfg.stackBlastBuffer && cfg.cartStackCount >= 2) {
+            double minD = cfg.effectiveBlastGuardDist();
+            if (player.position().distanceToSqr(Vec3.atBottomCenterOf(resolved.railPos())) < minD * minD) {
+                RudyEvents.fireBlastBlocked();
+                return;
+            }
+        }
 
         this.railPos = resolved.railPos();
         this.firePos = resolved.firePos();
@@ -277,8 +303,9 @@ public class XbowCartClient implements ClientModInitializer {
         this.guardPos = resolved.guardPos();
         this.guardShotTarget = resolved.guardShotTarget();
         this.guardSlot = (this.guardPos != null) ? GuardBlockUtils.findGuardBlockSlot(inv) : -1;
-        this.cartsToPlace = RudyConfig.INSTANCE.doubleCartEnabled ? 2 : 1;
+        this.cartsToPlace = Math.max(1, Math.min(4, cfg.cartStackCount));
         this.cartsPlaced = 0;
+        this.usedCartSlots.clear();
         this.currentStep = Step.PLACE_RAIL;
     }
 
@@ -293,5 +320,6 @@ public class XbowCartClient implements ClientModInitializer {
         cartsToPlace = 1;
         cartsPlaced = 0;
         reloadWaitTicks = 0;
+        usedCartSlots.clear();
     }
 }
