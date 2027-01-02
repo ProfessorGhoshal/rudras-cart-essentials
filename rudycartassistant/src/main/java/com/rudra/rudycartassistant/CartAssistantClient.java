@@ -47,7 +47,7 @@ public class CartAssistantClient implements ClientModInitializer {
         RudyEvents.onBlastBlocked(AssistantStore::recordBlastBlocked);
         RudyEvents.onGuardBlockPlaced(AssistantStore::recordGuardBlockSaved);
         RudyEvents.onStackedCombo(AssistantStore::recordStackedCombo);
-        RudyEvents.onEnemyTotemPop(AssistantStore::recordEnemyTotemPop);
+        RudyEvents.onEnemyTotemPop(uuid -> AssistantStore.recordEnemyTotemPop());
         RudyEvents.onShieldBypass(AssistantStore::recordShieldBypass);
 
         RudyAssistantBridge.register(
