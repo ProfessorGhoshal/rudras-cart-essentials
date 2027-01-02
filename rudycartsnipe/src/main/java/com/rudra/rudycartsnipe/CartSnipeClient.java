@@ -17,11 +17,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
@@ -63,7 +63,7 @@ public class CartSnipeClient implements ClientModInitializer {
             Vec3 eye = player.getEyePosition();
 
             for (Entity entity : level.entitiesForRendering()) {
-                if (entity.getType() != EntityType.TNT_MINECART) continue;
+                if (!"tnt_minecart".equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).getPath())) continue;
                 if (OwnedCartTracker.isOwnCart(entity.position())) continue;
                 double dSq = entity.distanceToSqr(player);
                 if (dSq > 24.0 * 24.0) continue;
