@@ -1,0 +1,9 @@
+version = '1.0.0'
+
+base {
+    archivesName = 'rudyreverse'
+}
+
+dependencies {
+    implementation project(':rudylib')
+}
