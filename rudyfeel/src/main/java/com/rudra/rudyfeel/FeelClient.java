@@ -16,6 +16,8 @@ import net.minecraft.sounds.SoundEvents;
 public class FeelClient implements ClientModInitializer {
     private static long flashUntilMs = 0;
     private static Double savedDamageTilt = null;
+    private static int popPitchStreak = 0;
+    private static long lastPopMs = 0;
 
     @Override
     public void onInitializeClient() {
@@ -23,12 +25,36 @@ public class FeelClient implements ClientModInitializer {
             RudyConfig cfg = RudyConfig.INSTANCE;
             Minecraft mc = Minecraft.getInstance();
             if (cfg.feelTickEnabled && mc.player != null) {
+                float pitch = (cfg.cartStackCount >= 2) ? 0.65f : 1.8f;
+                float vol = (cfg.cartStackCount >= 2) ? 0.35f : 0.25f;
                 mc.getSoundManager().play(SimpleSoundInstance.forUI(
-                        SoundEvents.EXPERIENCE_ORB_PICKUP, 1.8f, 0.25f));
+                        SoundEvents.EXPERIENCE_ORB_PICKUP, pitch, vol));
             }
             if (cfg.feelFlashEnabled) {
                 flashUntilMs = System.currentTimeMillis() + 140L;
             }
+        });
+
+        RudyEvents.onEnemyTotemPop(foeId -> {
+            RudyConfig cfg = RudyConfig.INSTANCE;
+            if (!cfg.feelTickEnabled) return;
+            long now = System.currentTimeMillis();
+            if (now - lastPopMs > 8000L) {
+                popPitchStreak = 0;
+            }
+            lastPopMs = now;
+            popPitchStreak = Math.min(5, popPitchStreak + 1);
+            float pitch = 1.0f + (popPitchStreak - 1) * 0.18f;
+            Minecraft mc = Minecraft.getInstance();
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(
+                    SoundEvents.EXPERIENCE_ORB_PICKUP, pitch, 0.45f));
+        });
+
+        RudyEvents.onShieldBypass(() -> {
+            if (!RudyConfig.INSTANCE.feelTickEnabled) return;
+            Minecraft mc = Minecraft.getInstance();
+            mc.getSoundManager().play(SimpleSoundInstance.forUI(
+                    SoundEvents.EXPERIENCE_ORB_PICKUP, 1.95f, 0.40f));
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
