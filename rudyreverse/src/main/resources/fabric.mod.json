@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudyreverse",
+  "version": "1.0.0",
+  "name": "Rudy's Reverse-Cart",
+  "description": "One-tap 180-degree behind-you Guard Block + rail + stacked TNT minecart trap with instant camera snap-back.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudyreverse.ReverseCartClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
