@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "rudypop",
+  "version": "${version}",
+  "name": "Rudy's Pop Counter",
+  "description": "Tracks enemy Totem of Undying pops and shows a 0.5s post-pop i-frame Double-Tap timing bar.",
+  "authors": ["Rudra"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": { "client": ["com.rudra.rudypop.PopCounterClient"] },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*", "rudylib": "*" }
+}
