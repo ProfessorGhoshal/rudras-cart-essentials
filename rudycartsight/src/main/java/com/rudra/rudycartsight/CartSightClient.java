@@ -36,6 +36,7 @@ public class CartSightClient implements ClientModInitializer {
     private static Vec3 cachedImpactPoint = null;
     private static boolean cachedGuardFragile = false;
     private static boolean cachedSafe = true;
+    private static boolean cachedWet = false;
 
     @Override
     public void onInitializeClient() {
@@ -85,6 +86,7 @@ public class CartSightClient implements ClientModInitializer {
                 cachedRailPos = basePlan.railPos();
                 cachedFirePos = basePlan.firePos();
                 cachedSafe = TargetingUtils.passesBlastGuard(player, cachedRailPos);
+                cachedWet = cfg.wetCartAlertEnabled && GuardBlockUtils.isWetRailPos(mc.level, cachedRailPos);
                 cachedImpactPoint = null;
                 if (cfg.guardBlockEnabled && cfg.cartSightShowGuard && guardSlot != -1) {
                     cachedGuardPos = GuardBlockUtils.findInstaGuardBlockPos(
@@ -102,6 +104,7 @@ public class CartSightClient implements ClientModInitializer {
                 cachedRailPos = resolved.railPos();
                 cachedFirePos = resolved.firePos();
                 cachedSafe = TargetingUtils.passesBlastGuard(player, cachedRailPos);
+                cachedWet = cfg.wetCartAlertEnabled && GuardBlockUtils.isWetRailPos(mc.level, cachedRailPos);
                 cachedGuardPos = cfg.cartSightShowGuard ? resolved.guardPos() : null;
                 cachedImpactPoint = resolved.impactPoint();
             }
@@ -131,11 +134,11 @@ public class CartSightClient implements ClientModInitializer {
             if (rail == null || fire == null) return;
 
             if (cfg.cartSightShowRail) {
-                int rgb = cachedSafe ? cfg.getRailRgb() : cfg.getBlockedRgb();
+                int rgb = cachedWet ? 0x2299FF : (cachedSafe ? cfg.getRailRgb() : cfg.getBlockedRgb());
                 GizmoStyle style = GizmoStyle.strokeAndFill(
                         RudyConfig.argb(rgb, 0.95f),
-                        lineW,
-                        RudyConfig.argb(rgb, fillA)
+                        cachedWet ? lineW + 1.0f : lineW,
+                        RudyConfig.argb(rgb, cachedWet ? Math.max(fillA, 0.28f) : fillA)
                 );
                 AABB railBox = new AABB(
                         rail.getX() + 0.02, rail.getY() + 0.01, rail.getZ() + 0.02,
@@ -145,6 +148,17 @@ public class CartSightClient implements ClientModInitializer {
                     Gizmos.cuboid(railBox, style).setAlwaysOnTop();
                 } else {
                     Gizmos.cuboid(railBox, style);
+                }
+
+                // Pulsing marker cube when rail tile is submerged (WET alert)
+                if (cachedWet) {
+                    double bob = 0.55 + Math.sin(System.currentTimeMillis() / 120.0) * 0.12;
+                    double rx = rail.getX() + 0.5;
+                    double rz = rail.getZ() + 0.5;
+                    AABB drop = new AABB(rx - 0.10, rail.getY() + bob - 0.10, rz - 0.10,
+                            rx + 0.10, rail.getY() + bob + 0.10, rz + 0.10);
+                    Gizmos.cuboid(drop, GizmoStyle.strokeAndFill(
+                            RudyConfig.argb(0x33CCFF, 1.0f), 2.0f, RudyConfig.argb(0x2288FF, 0.45f))).setAlwaysOnTop();
                 }
             }
 
@@ -168,7 +182,6 @@ public class CartSightClient implements ClientModInitializer {
 
             BlockPos guard = cachedGuardPos;
             if (cfg.guardBlockEnabled && cfg.cartSightShowGuard && guard != null) {
-                // Strong block = Neon Lime, Fragile block (dirt/wool/wood) = Warning Amber
                 int guardRgb = cachedGuardFragile ? 0xFFAA00 : 0x33FF66;
                 GizmoStyle style = GizmoStyle.strokeAndFill(
                         RudyConfig.argb(guardRgb, 0.95f),
@@ -186,7 +199,6 @@ public class CartSightClient implements ClientModInitializer {
                 }
             }
 
-            // Predicted bolt impact marker on the TNT minecart
             Vec3 impact = cachedImpactPoint;
             if (cfg.cartSightImpactDot && impact != null) {
                 int dotRgb = cachedSafe ? 0x33FF66 : cfg.getBlockedRgb();
@@ -215,10 +227,11 @@ public class CartSightClient implements ClientModInitializer {
         cachedGuardPos = null;
         cachedImpactPoint = null;
         cachedGuardFragile = false;
+        cachedWet = false;
     }
 
     private static void drawSafeRing(LocalPlayer player, RudyConfig cfg) {
-        double r = cfg.blastGuardMinDistance;
+        double r = cfg.effectiveBlastGuardDist();
         int rgb = cfg.getBlockedRgb();
         GizmoStyle style = GizmoStyle.strokeAndFill(
                 RudyConfig.argb(rgb, 0.65f), 1.5f, RudyConfig.argb(rgb, 0.20f));
